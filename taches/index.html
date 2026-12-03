@@ -675,8 +675,9 @@ const PAR_DATE = Array.from({ length: 31 }, (x, i) => i + 1).map(n => ({ id: 'da
 // La semaine se consulte uniquement jour par jour : les regroupements par thème ne sont plus des onglets.
 const aujourdhuiJour = () => { const n = (new Date().getDay() + 6) % 7 + 1; return 'jour-' + (n > 6 || (n === 6 && !tachesDe(PAR_JOUR[5]).length) ? 1 : n); };
 // « À trier » n’apparaît que s’il reste quelque chose à ranger.
-// Ponctuel : aucun regroupement, une seule liste.
-const VUES = pole => VIERGE || pole.id === 'p' ? pole.onglets : PAR_NIVEAU.filter(v => v.pole === pole.id && (v.niveau || tachesDe(v).length)).concat(pole.id === 'h' ? PAR_JOUR.filter(v => v.virtuel < 6 || tachesDe(v).length) : [], pole.id === 'm' ? PAR_DATE.filter(v => DATES_MENU.includes(v.date) && tachesDe(v).length) : []);
+// Ponctuel et trimestriel : aucun regroupement, une seule liste.
+const SANS_GROUPES = ['p', 't'];
+const VUES = pole => VIERGE || SANS_GROUPES.includes(pole.id) ? pole.onglets : PAR_NIVEAU.filter(v => v.pole === pole.id && (v.niveau || tachesDe(v).length)).concat(pole.id === 'h' ? PAR_JOUR.filter(v => v.virtuel < 6 || tachesDe(v).length) : [], pole.id === 'm' ? PAR_DATE.filter(v => DATES_MENU.includes(v.date) && tachesDe(v).length) : []);
 // Le quotidien se range par catégorie ; tant qu'une tâche n'en a pas, elle reste dans « À trier ».
 const NIVEAUX = [['', 'À trier', 'jq-trier'], ['fin', 'Financier', 'jq-financier'], ['rh', 'RH', 'jq-rh'], ['admin', 'Administratif', 'jq-admin'], ['secu', 'Sécurité alimentaire', 'jq-secu'], ['sur', 'Sécurité', 'jq-securite'], ['entr', 'Entretien et réparation', 'jq-entretien'], ['quart', 'Gestion de quart', 'jq-quart']];
 // Une tâche peut être rangée dans plusieurs catégories (niveau = « quart;entr »).
@@ -881,7 +882,7 @@ function ouvrirTache(id, vue) {
     <label><span class="mono">Tâche</span><textarea name="titre" required>${esc(t.titre)}</textarea></label>
     <label><span class="mono">Outils (séparés par ;)</span><textarea name="outils">${esc(t.outils)}</textarea></label>
     <label><span class="mono">Éléments à cocher un par un (séparés par ;)</span><textarea name="cocher">${esc(t.cocher || '')}</textarea></label>
-    ${o.freq && o.freq !== 'ponct' ? `<fieldset class="cats"><legend class="mono">Catégories (aucune = À trier)</legend>${NIVEAUX.slice(1).map(([k, n]) => `<label><input type="checkbox" name="niveau" value="${k}"${categories(t).includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>` : ''}
+    ${o.freq && o.freq !== 'ponct' && o.freq !== 'trim' ? `<fieldset class="cats"><legend class="mono">Catégories (aucune = À trier)</legend>${NIVEAUX.slice(1).map(([k, n]) => `<label><input type="checkbox" name="niveau" value="${k}"${categories(t).includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>` : ''}
     ${o.freq === 'sem' ? `<fieldset class="cats"><legend class="mono">Jours de la semaine</legend>${JOURS.slice(1, 7).map((n, k) => `<label><input type="checkbox" name="jour" value="${k + 1}"${(t.jours || [t.jour]).includes(k + 1) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>` : ''}
     ${o.freq === 'mois' ? `<fieldset class="cats dates"><legend class="mono">Jours du mois (31 = dernier jour)</legend>${PAR_DATE.map(v => `<label><input type="checkbox" name="jour" value="${v.date}"${(t.jours || [+t.jour]).includes(v.date) ? ' checked' : ''}>${v.date}</label>`).join('')}</fieldset>` : ''}
     <label><span class="mono">Détail</span><textarea name="detail">${esc(t.detail)}</textarea></label>
