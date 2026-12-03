@@ -584,6 +584,10 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .mod.tache h3 { margin-top: 10px; line-height: 1.35; }
 .mod.faite { border-style: solid; border-color: var(--accent); opacity: .62; }
 .mod.faite h3 { text-decoration: line-through; }
+.mod.avenir { border-style: dashed; opacity: .55; }
+.bas .debut { border: 1px dashed var(--accent); color: var(--accent); border-radius: 999px; padding: 8px 14px; font-size: 11px; }
+:root[data-theme="light"] .fiche input[type="date"] { color-scheme: light; }
+.fiche input[type="date"] { color-scheme: dark; }
 .outils { display: flex; flex-wrap: wrap; gap: 6px; }
 .outils .tag { border: 1px solid var(--line); border-radius: 12px; line-height: 1.6; padding: 3px 10px; font: 11px var(--font-mono); }
 .outils .tag.vide { color: var(--muted); border-style: dashed; }
@@ -699,6 +703,22 @@ function tachesDe(o) {
     else v.jour = +v.jour || 1;
     v.o = o; return v; }).filter(t => !t.supprime);
 }
+// Date de début (facultative, « aaaa-mm-jj ») : la tâche ne compte pas et ne tombe pas avant.
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+// Début effectif : en hebdo et mensuel, la semaine ou le mois de la première échéance à partir de la date choisie.
+function debutEffectif(t, freq) {
+  if (!t.debut) return '';
+  if ((freq !== 'sem' && freq !== 'mois') || !(t.jours || []).length) return t.debut;
+  const d = new Date(t.debut + 'T12:00');
+  for (let i = 0; i < 62; i++, d.setDate(d.getDate() + 1)) {
+    const dernier = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    if (freq === 'sem' ? t.jours.includes((d.getDay() + 6) % 7 + 1) : t.jours.some(q => jourOuvre(d.getFullYear(), d.getMonth(), Math.min(q, dernier)) === d.getDate())) break;
+  }
+  d.setDate(freq === 'sem' ? d.getDate() - (d.getDay() + 6) % 7 : 1);
+  return iso(d);
+}
+const aVenir = (t, o) => !!t.debut && iso(new Date()) < debutEffectif(t, (t.o || o).freq);
+const leJour = s => new Date(s + 'T12:00').toLocaleDateString('fr-FR', Object.assign({ day: 'numeric', month: 'long' }, s.slice(0, 4) !== String(new Date().getFullYear()) && { year: 'numeric' }));
 function ordonnees(o) {
   const l = tachesDe(o), s = ordres[o.id]; if (!s) return l;
   return l.sort((a, b) => { const x = s.indexOf(a.id), y = s.indexOf(b.id); return (x < 0 ? 999 : x) - (y < 0 ? 999 : y); });
@@ -733,7 +753,7 @@ function htmlElements(t, o, actif) {
   const n = actif ? l.filter(e => coche(cleElement(t, e), t, o)).length : 0;
   return `<div class="elements"><span class="mono">${n} sur ${l.length}</span>${l.map(e => `<button type="button" class="puce" data-el="${t.id}" data-nom="${esc(e)}" aria-pressed="${actif && coche(cleElement(t, e), t, o)}"${actif ? '' : ' disabled'}>${esc(e)}</button>`).join('')}</div>`;
 }
-function compte(liste) { let f = 0, n = 0; liste.forEach(o => tachesDe(o).forEach(t => { n++; if (estFait(t, o)) f++; })); return { f, n }; }
+function compte(liste) { let f = 0, n = 0; liste.forEach(o => tachesDe(o).forEach(t => { if (aVenir(t, o)) return; n++; if (estFait(t, o)) f++; })); return { f, n }; }
 function polesOrdonnes() { const l = POLES.slice(); if (ordrePoles) l.sort((a, b) => ordrePoles.indexOf(a.id) - ordrePoles.indexOf(b.id)); return l; }
 
 function renderApp() {
@@ -741,17 +761,17 @@ function renderApp() {
   const cur = courant(), o = infoTab(cur), pole = o.virtuel ? POLES.find(p => p.id === (o.pole || 'h')) : POLES.find(p => p.onglets.includes(o));
   const anim = cur + resto !== lastKey; if (anim) { ouvert = pole.id; } lastKey = cur + resto;
   document.documentElement.setAttribute('data-resto', resto);
-  const toutes = ordonnees(o), liste = toutes.filter(t => filtre === 'tout' || !estFait(t, o)), c = compte([o]);
+  const toutes = ordonnees(o), liste = toutes.filter(t => filtre === 'tout' || (!aVenir(t, o) && !estFait(t, o))), c = compte([o]);
   const pct = c.n ? Math.round(c.f / c.n * 100) : 0;
   const rail = polesOrdonnes().map(p => { const k = compte(p.onglets); return `<span class="rbw"><button class="rb${p.id === ouvert ? ' open' : ''}${p === pole ? ' has' : ''}" data-pl="${p.id}" aria-pressed="${p.id === ouvert}" title="${p.nom} : ${k.f}/${k.n}"><span>${p.ini}</span><i class="dot"></i></button></span>`; }).join('');
   const nav = polesOrdonnes().map(p => `<div class="pp${p.id === ouvert ? ' open' : ''}" data-pl="${p.id}"><span class="mono">${p.nom}</span>${VUES(p).map(x => { const k = compte([x]); return (x.id === 'jour-1' ? '<span class="mono sous">Par jour</span>' : '') + (x.date && x === VUES(p).find(y => y.date) ? '<span class="mono sous">Par date</span>' : '') + `<button class="tab" data-tab="${x.id}" ${x.id === cur ? 'aria-current="page"' : ''}><span>${esc(x.nom)}</span><span class="pillcount">${k.f}/${k.n}</span></button>`; }).join('')}</div>`).join('');
   const resume = polesOrdonnes().map(p => { const k = compte(p.onglets), v = k.n ? Math.round(k.f / k.n * 100) : 0; return `<button class="syn" data-aller="${p.id === 'h' && !VIERGE ? aujourdhuiJour() : p.onglets[0].id}"><span class="mono">${p.nom}</span><b>${v} %</b><i><u style="width:${v}%"></u></i><span class="mono">${k.f} sur ${k.n}</span></button>`; }).join('');
   const cartes = liste.map((t, i) => {
-    const f = estFait(t, o), outils = t.outils.split(';').map(s => s.trim()).filter(Boolean);
-    return `<article class="mod clic tache${f ? ' faite' : ''}" tabindex="0" role="button" data-mod="${t.id}" style="--i:${i + 1}">
-      <div><span class="mono pill">${quand(t, (t.o || o).freq)}</span><h3>${esc(t.titre)}</h3>${t.points ? `<div class="rapport"><span class="mono">${TITRES_LISTE[t.id] || 'Rapport quotidien par mail'}</span><ul>${t.points.split(';').map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${t.mails ? `<p class="mails mono">✉ À envoyer à${t.mails.split(';').map(m => `<span>${esc(m)}</span>`).join('')}</p>` : ''}${htmlElements(t, o, true)}</div>
+    const plusTard = aVenir(t, o), f = !plusTard && estFait(t, o), outils = t.outils.split(';').map(s => s.trim()).filter(Boolean);
+    return `<article class="mod clic tache${f ? ' faite' : ''}${plusTard ? ' avenir' : ''}" tabindex="0" role="button" data-mod="${t.id}" style="--i:${i + 1}">
+      <div><span class="mono pill">${quand(t, (t.o || o).freq)}</span><h3>${esc(t.titre)}</h3>${t.points ? `<div class="rapport"><span class="mono">${TITRES_LISTE[t.id] || 'Rapport quotidien par mail'}</span><ul>${t.points.split(';').map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${t.mails ? `<p class="mails mono">✉ À envoyer à${t.mails.split(';').map(m => `<span>${esc(m)}</span>`).join('')}</p>` : ''}${htmlElements(t, o, !plusTard)}</div>
       <div class="outils">${outils.length ? outils.map(x => `<span class="tag">${esc(x)}</span>`).join('') : elements(t).length ? '' : '<span class="tag vide">Sans outil</span>'}${t.emilie ? `<span class="tag em">${esc(MENTION)}</span>` : ''}</div>
-      <div class="bas"><button class="coche" data-fait="${t.id}" aria-pressed="${f}"><i></i>${f ? 'Fait' : 'À faire'}</button>${t.note ? '<span class="mono">note</span>' : ''}</div></article>`;
+      <div class="bas">${plusTard ? `<span class="mono debut">Commence le ${leJour(t.debut)}</span>` : `<button class="coche" data-fait="${t.id}" aria-pressed="${f}"><i></i>${f ? 'Fait' : 'À faire'}</button>`}${t.note ? '<span class="mono">note</span>' : ''}</div></article>`;
   }).join('');
   root.innerHTML = `
   <div class="app${reunion ? ' reu' : ''}">
@@ -841,7 +861,7 @@ function dues(d) {
   const samedi = d.getDay() === 6;
   const tombe = q => jourOuvre(d.getFullYear(), d.getMonth(), q) === d.getDate();
   const sem = (d.getDay() + 6) % 7 + 1, dernier = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-  return ONGLETS.map(o => ({ o, liste: ordonnees(o).filter(t => (o.freq === 'sem' && t.jours.includes(sem)) || (!samedi && (o.freq === 'jour' || (o.freq === 'quinz' && (tombe(10) || tombe(20))) || (o.freq === 'mois' && t.jours.some(q => tombe(Math.min(q, dernier))))))).map(t => occurrence(t, o.freq === 'mois' ? t.jours.find(q => tombe(Math.min(q, dernier))) : sem)) })).filter(g => g.liste.length);
+  return ONGLETS.map(o => ({ o, liste: ordonnees(o).filter(t => !(t.debut && iso(d) < t.debut)).filter(t => (o.freq === 'sem' && t.jours.includes(sem)) || (!samedi && (o.freq === 'jour' || (o.freq === 'quinz' && (tombe(10) || tombe(20))) || (o.freq === 'mois' && t.jours.some(q => tombe(Math.min(q, dernier))))))).map(t => occurrence(t, o.freq === 'mois' ? t.jours.find(q => tombe(Math.min(q, dernier))) : sem)) })).filter(g => g.liste.length);
 }
 let posFrise = 0, noClickFrise = 0;
 const NB_JOURS = 42;
@@ -885,6 +905,7 @@ function ouvrirTache(id, vue) {
     ${o.freq && o.freq !== 'ponct' && o.freq !== 'trim' ? `<fieldset class="cats"><legend class="mono">Catégories (aucune = À trier)</legend>${NIVEAUX.slice(1).map(([k, n]) => `<label><input type="checkbox" name="niveau" value="${k}"${categories(t).includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>` : ''}
     ${o.freq === 'sem' ? `<fieldset class="cats"><legend class="mono">Jours de la semaine</legend>${JOURS.slice(1, 7).map((n, k) => `<label><input type="checkbox" name="jour" value="${k + 1}"${(t.jours || [t.jour]).includes(k + 1) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>` : ''}
     ${o.freq === 'mois' ? `<fieldset class="cats dates"><legend class="mono">Jours du mois (31 = dernier jour)</legend>${PAR_DATE.map(v => `<label><input type="checkbox" name="jour" value="${v.date}"${(t.jours || [+t.jour]).includes(v.date) ? ' checked' : ''}>${v.date}</label>`).join('')}</fieldset>` : ''}
+    <label><span class="mono">Commence le (vide = tout de suite)</span><input type="date" name="debut" value="${esc(t.debut || '')}"></label>
     <label><span class="mono">Détail</span><textarea name="detail">${esc(t.detail)}</textarea></label>
     <label><span class="mono">Note</span><textarea name="note">${esc(t.note || '')}</textarea></label>
     <button class="btn small" type="submit">Enregistrer</button>
