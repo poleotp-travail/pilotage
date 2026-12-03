@@ -683,7 +683,7 @@ const aujourdhuiJour = () => { const n = (new Date().getDay() + 6) % 7 + 1; retu
 const SANS_GROUPES = ['p', 't'];
 const VUES = pole => VIERGE || SANS_GROUPES.includes(pole.id) ? pole.onglets : PAR_NIVEAU.filter(v => v.pole === pole.id && (v.niveau || tachesDe(v).length)).concat(pole.id === 'h' ? PAR_JOUR.filter(v => v.virtuel < 6 || tachesDe(v).length) : [], pole.id === 'm' ? PAR_DATE.filter(v => DATES_MENU.includes(v.date) && tachesDe(v).length) : []);
 // Le quotidien se range par catégorie ; tant qu'une tâche n'en a pas, elle reste dans « À trier ».
-const NIVEAUX = [['', 'À trier', 'jq-trier'], ['fin', 'Financier', 'jq-financier'], ['rh', 'RH', 'jq-rh'], ['admin', 'Administratif', 'jq-admin'], ['secu', 'Sécurité alimentaire', 'jq-secu'], ['sur', 'Sécurité', 'jq-securite'], ['entr', 'Entretien et réparation', 'jq-entretien'], ['quart', 'Gestion de quart', 'jq-quart']];
+const NIVEAUX = [['', 'À trier', 'jq-trier'], ['fin', 'Financier', 'jq-financier'], ['rh', 'RH', 'jq-rh'], ['admin', 'Administratif', 'jq-admin'], ['secu', 'Sécurité alimentaire', 'jq-secu'], ['sur', 'Sécurité des biens et des personnes', 'jq-securite'], ['entr', 'Maintenance et IT', 'jq-entretien'], ['quart', 'Gestion de quart', 'jq-quart'], ['form', 'Formation', 'jq-formation']];
 // Une tâche peut être rangée dans plusieurs catégories (niveau = « quart;entr »).
 const categories = t => { const l = String(t.niveau || '').split(';').filter(k => k && NIVEAUX.some(n => n[0] === k)); return l.length ? l : ['']; };
 const premiereVue = id => { const v = VUES(POLES.find(p => p.id === id)); return (v.find(x => tachesDe(x).length) || v[0]).id; };
