@@ -648,6 +648,30 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .equipe li b { font-weight: 600; }
 @media (max-width: 620px) { .synthese { grid-template-columns: 1fr; } }
 @media print { .ajout, .synthese { display: none !important; } }
+/* Écrans Atterrissage, Lissage, Remplacement (teintes validées par Théo le 14/12/2026). .jaune = orange à l'écran. */
+.ex{display:grid;gap:12px;min-width:0}
+.ex p.mono{margin:0}
+.ex .choix{display:flex;gap:8px;flex-wrap:wrap}
+.ex .choix div,.ex .choix label{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 16px;display:grid;gap:2px}
+.ex .choix small{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ex .choix b{font-size:17px}
+.ex .choix input{background:transparent;border:0;color:var(--fg);font:600 17px inherit;font-family:inherit;padding:0;min-height:28px;color-scheme:dark}
+:root[data-theme="light"] .ex .choix input{color-scheme:light}
+.ex .res{display:grid;gap:12px}
+.ex .leg{display:flex;flex-wrap:wrap;gap:8px}
+.ex .leg span{border-radius:99px;padding:4px 12px;font-weight:600;font-size:13px;border:1.5px solid transparent}
+.ex ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.ex li{border:1.5px solid transparent;border-radius:14px;padding:11px 14px}
+.ex li small{display:block;font-size:12.5px;margin-top:2px}
+.ex .vert{--c:oklch(.78 .16 158)}.ex .jaune{--c:oklch(.77 .17 62)}.ex .rouge{--c:oklch(.66 .21 20)}.ex .present{--c:oklch(.95 .01 250)}.ex .attente{--c:oklch(.62 .03 250)}
+.ex li,.ex .leg span{background:color-mix(in oklab,var(--c) 17%,var(--panel));border-color:color-mix(in oklab,var(--c) 55%,transparent)!important;color:var(--fg)}
+.ex li{box-shadow:0 0 18px -8px var(--c),inset 3px 0 0 var(--c)}
+.ex li small{color:color-mix(in oklab,var(--c) 68%,var(--fg))}
+.ex .leg span{color:color-mix(in oklab,var(--c) 75%,var(--fg))}
+.ex .leg span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);margin-right:8px;vertical-align:2px}
+.ex li strong{display:block;font-size:22px;line-height:1.2;margin-top:4px;color:color-mix(in oklab,var(--c) 75%,var(--fg))}
+.ex li .l{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ex li .l strong.d{font-size:17px;white-space:nowrap;margin:0}
 </style>
 </head><body>
 <div id="root"></div>
@@ -659,11 +683,172 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
   <div id="dbody"></div>
 </aside>
 <script>
+// Calculs et écrans Atterrissage, Lissage, Remplacement. Aucune donnée ici : tout vient du serveur.
+// PLANNING (rempli plus tard par le robot) : { jusqua: 'AAAA-MM-JJ', heures: { 'NOM|Prénom': [[jour, début, fin, minutes]] } }
+//   début / fin en minutes depuis minuit (fin > 1440 si après minuit), minutes = temps de travail ; début null = absence comptée.
+//   Jours passés : pointages réels. Jours à venir : planning.
+const HJ = ['di', 'lu', 'ma', 'me', 'je', 've', 'sa'];
+const JOURS_LONGS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const enDate = s => { const [a, m, j] = s.split('-').map(Number); return new Date(a, m - 1, j, 12); };
+const enIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const plus = (s, n) => { const d = enDate(s); d.setDate(d.getDate() + n); return enIso(d); };
+const lundiDe = s => plus(s, -((enDate(s).getDay() + 6) % 7));
+const hh = min => { const m = ((min % 1440) + 1440) % 1440; return Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : ''); };
+const nbh = min => (Math.round(Math.abs(min) / 60 * 100) / 100).toString().replace('.', ',') + ' h';
+const signe = min => (min > 0 ? '+' : '−') + nbh(min);
+const nbc = v => String(Math.round(v * 100) / 100).replace('.', ',');
+
+function feries(an) {
+  const a = an % 19, b = Math.floor(an / 100), c = an % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30,
+    i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mois = Math.floor((h + l - 7 * m + 114) / 31), jour = (h + l - 7 * m + 114) % 31 + 1;
+  const paques = enIso(new Date(an, mois - 1, jour, 12));
+  return ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'].map(x => an + '-' + x).concat([plus(paques, 1), plus(paques, 39), plus(paques, 50)]);
+}
+
+// f = [NOM, Prénom, date des 18 ans ('' si majeur), heures/mois, heures/semaine]
+const cle = f => f[0] + '|' + f[1];
+const entrees = (planning, f) => (planning && planning.heures[cle(f)]) || [];
+const mineurLe = (f, jour) => !!f[2] && jour < f[2];
+const somme = l => l.reduce((s, x) => s + x[3], 0);
+const entre = (l, du, au) => l.filter(x => x[0] >= du && x[0] <= au);
+
+// Atterrissage : heures faites + prévues du mois ; au-delà du dernier jour planifié, on compte le contrat au prorata.
+function atterrissage(f, planning, mois) {
+  const [a, m] = mois.split('-').map(Number), nbj = new Date(a, m, 0).getDate(), du = mois + '-01', au = mois + '-' + String(nbj).padStart(2, '0');
+  const couvert = planning.jusqua < du ? 0 : planning.jusqua >= au ? nbj : enDate(planning.jusqua).getDate();
+  const contrat = f[3] * 60, prevu = somme(entre(entrees(planning, f), du, au)) + Math.round(contrat * (nbj - couvert) / nbj);
+  const ecart = Math.round(prevu - contrat);
+  return { prevu, ecart, couleur: Math.abs(ecart) <= 60 ? 'vert' : Math.abs(ecart) <= 300 ? 'jaune' : 'rouge' };
+}
+
+// Lissage : toutes les semaines à venir qui ont des heures au planning (S+1 = semaine prochaine). Juste, sans tolérance.
+function semainesPlanifiees(planning, aujourdhui) {
+  const l0 = lundiDe(aujourdhui), out = [];
+  for (let k = 1; plus(l0, 7 * k) <= planning.jusqua; k++) {
+    const du = plus(l0, 7 * k), au = plus(du, 6);
+    if (Object.values(planning.heures).some(l => entre(l, du, au).length)) out.push({ k, du, au });
+  }
+  return out;
+}
+function lissage(f, planning, semaines) {
+  const mauvaises = semaines.map(s => ({ k: s.k, ecart: somme(entre(entrees(planning, f), s.du, s.au)) - Math.round(f[4] * 60) })).filter(x => x.ecart);
+  return { mauvaises, couleur: !mauvaises.length ? 'vert' : mauvaises.length === semaines.length ? 'rouge' : 'jaune' };
+}
+
+// Remplacement : rouge = impossible, jaune = dépasse ou aggrave le contrat du mois, vert = dans le contrat,
+// present = déjà prévu sur le créneau, attente = rien ne l'interdit mais le planning n'est pas lu.
+function remplacement(f, dispos, planning, jour, debut, fin) {
+  if (fin <= debut) fin += 1440;
+  const duree = fin - debut, mineur = mineurLe(f, jour), js = enDate(jour).getDay(), rouge = raison => ({ couleur: 'rouge', raison });
+  const lu = planning && jour <= planning.jusqua, tout = entrees(planning, f), travail = tout.filter(x => x[1] !== null);
+  const duJour = travail.filter(x => x[0] === jour).sort((a, b) => a[1] - b[1]);
+  if (lu) {
+    const p = duJour.find(x => x[1] < fin && x[2] > debut);
+    if (p) return { couleur: 'present', raison: 'Prévu ' + hh(p[1]) + '–' + hh(p[2]) };
+    if (tout.some(x => x[0] === jour && x[1] === null)) return rouge('Absent ce jour-là');
+  }
+  const d = dispos || {}, creneaux = d[HJ[js]];
+  if (!creneaux) return rouge('Pas dispo le ' + JOURS_LONGS[js]);
+  const min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const dedans = creneaux.some(c => { if (c === 'tout') return true; const [a, b] = c.split('-').map(min); return debut >= a && fin <= (b <= a ? b + 1440 : b); });
+  if (!dedans) return rouge('Dispo ' + creneaux.map(c => c.split('-').map(x => hh(min(x))).join('–')).join(', ') + ' seulement');
+  if (mineur) {
+    if (feries(enDate(jour).getFullYear()).includes(jour)) return rouge('Mineur : pas de travail un jour férié');
+    if (debut < 360) return rouge('Mineur : pas avant 6h');
+    if (fin > 1290) return rouge('Mineur : fin à 21h30 au plus tard');
+  }
+  const maxJour = mineur ? 420 : 600, travailJour = duJour.reduce((s, x) => s + x[3], 0);
+  if (travailJour + duree > maxJour) return rouge((mineur ? 'Mineur : ' : '') + 'plus de ' + nbh(maxJour) + ' dans la journée');
+  if (!lu) return { couleur: 'attente', raison: (mineur ? 'Mineur · dispo' : 'Dispo') + ' · planning pas encore lu' };
+
+  const tous = duJour.concat([[jour, debut, fin, duree]]).sort((a, b) => a[1] - b[1]);
+  if (Math.max(...tous.map(x => x[2])) - tous[0][1] > 720) return rouge('Amplitude de plus de 12 h');
+  // Coupures du jour : des créneaux qui se touchent comptent comme un seul bloc.
+  const blocs = [];
+  tous.forEach(x => { const b = blocs[blocs.length - 1]; if (b && x[1] <= b[1]) b[1] = Math.max(b[1], x[2]); else blocs.push([x[1], x[2]]); });
+  if (blocs.length > 2) return rouge('Deux coupures dans la journée');
+  if (blocs.length === 2) {
+    if (blocs[1][0] - blocs[0][1] > 300) return rouge('Coupure de plus de 5 h');
+    if (blocs.some(b => b[1] - b[0] < 120)) return rouge('Coupure : une partie de moins de 2 h');
+    if (travailJour + duree <= 240) return rouge('4 h ou moins : sans coupure');
+    const du = lundiDe(jour), jours = [...new Set(entre(travail, du, plus(du, 6)).map(x => x[0]))].filter(j => j !== jour);
+    const coupes = jours.filter(j => { const l = travail.filter(x => x[0] === j).sort((a, b) => a[1] - b[1]); return l.some((x, i) => i && x[1] > l[i - 1][2]); });
+    if (coupes.length >= 4) return rouge('Déjà 4 coupures cette semaine');
+  }
+  // Repos avec la veille et le lendemain.
+  const repos = finAvant => mineur ? (mineurLe(f, plus(jour, 730)) ? 840 : 720) : finAvant > 1320 ? 720 : 660;
+  const veille = travail.filter(x => x[0] === plus(jour, -1)).map(x => x[2]), demain = travail.filter(x => x[0] === plus(jour, 1)).map(x => x[1]);
+  if (veille.length) { const v = Math.max(...veille), r = repos(v); if (tous[0][1] + 1440 - v < r) return rouge('Repos : a fini à ' + hh(v) + ', il faut ' + nbh(r)); }
+  if (demain.length) { const der = Math.max(...tous.map(x => x[2])), r = repos(der), r0 = Math.min(...demain) + 1440 - der; if (r0 < r) return rouge('Repos : reprend le lendemain à ' + hh(Math.min(...demain))); }
+  // Semaine : durée maximale et deux jours de repos consécutifs.
+  const lun = lundiDe(jour), sem = entre(travail, lun, plus(lun, 6)), maxSem = mineur ? 2100 : 2880;
+  if (somme(sem) + duree > maxSem) return rouge('Plus de ' + nbh(maxSem) + ' dans la semaine');
+  if (!duJour.length) {
+    const occupes = new Set(sem.map(x => x[0]).concat(jour));
+    if (![0, 1, 2, 3, 4, 5].some(i => !occupes.has(plus(lun, i)) && !occupes.has(plus(lun, i + 1)))) return rouge('Perdrait ses 2 jours de repos');
+  }
+  const e = atterrissage(f, planning, jour.slice(0, 7)).ecart, apres = e + duree, pre = mineur ? 'Mineur · ' : '';
+  if (apres > 0) return { couleur: 'jaune', raison: pre + (e > 0 ? `Déjà ${signe(e)}, passerait à ${signe(apres)}` : `Dépasserait de ${nbh(apres)}`) };
+  return { couleur: 'vert', raison: pre + (apres === 0 ? 'Pile au contrat après ce créneau' : `Reste ${nbh(apres)} sur son contrat`) };
+}
+
+/* ---------- Écrans ---------- */
+let rempl = null;
+const tri = l => [...l].sort((a, b) => a[0].localeCompare(b[0], 'fr') || a[1].localeCompare(b[1], 'fr'));
+const tuile = (couleur, f, sous, droite, gros) => `<li class="${couleur}"><div class="l"><div><b>${esc(f[0])}</b> ${esc(f[1])}${gros ? `<strong>${esc(gros)}</strong>` : ''}<small>${esc(sous)}</small></div>${droite ? `<strong class="d">${esc(droite)}</strong>` : ''}</div></li>`;
+const legende = l => `<div class="leg">${l.map(([c, t, n]) => `<span class="${c}">${t} · ${n}</span>`).join('')}</div>`;
+const compter = (l, c) => l.filter(x => x.couleur === c).length;
+const carte = (titre, valeur) => `<div><small>${titre}</small><b>${valeur}</b></div>`;
+const ATTENTE = '<p class="mono">Planning pas encore lu : les couleurs arriveront avec le robot.</p>';
+const jourCourt = s => enDate(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+
+function ecranAtterrissage(fiches, planning, aujourdhui) {
+  const mois = aujourdhui.slice(0, 7), nom = enDate(aujourdhui).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const r = tri(fiches).map(f => ({ f, ...(planning ? atterrissage(f, planning, mois) : { couleur: 'attente' }) }));
+  return `<div class="choix">${carte('Mois', nom)}${carte('Projection', 'Fin de mois')}</div>`
+    + (planning ? legende([['vert', 'À ± 1 h', compter(r, 'vert')], ['jaune', 'De 1 à 5 h d’écart', compter(r, 'jaune')], ['rouge', 'Plus de 5 h d’écart', compter(r, 'rouge')]]) : ATTENTE)
+    + '<ul>' + r.map(x => planning ? tuile(x.couleur, x.f, `${nbh(x.prevu)} prévues sur ${nbc(x.f[3])} h`, '', x.ecart ? signe(x.ecart) : 'Pile') : tuile('attente', x.f, `contrat ${nbc(x.f[3])} h/mois`)).join('') + '</ul>';
+}
+
+function ecranLissage(fiches, planning, aujourdhui) {
+  const semaines = planning ? semainesPlanifiees(planning, aujourdhui) : [];
+  if (!semaines.length) return ATTENTE + '<ul>' + tri(fiches).map(f => tuile('attente', f, `contrat ${nbc(f[4])} h/sem.`)).join('') + '</ul>';
+  const r = tri(fiches).map(f => ({ f, ...lissage(f, planning, semaines) })), prem = semaines[0], der = semaines[semaines.length - 1];
+  const plage = semaines.length > 1 ? `S+${prem.k} à S+${der.k}` : `S+${prem.k}`;
+  return `<div class="choix">${carte('Semaines vérifiées', plage)}${carte('Du', jourCourt(prem.du) + ' au ' + jourCourt(der.au))}</div>`
+    + legende([['vert', 'Tout est bon', compter(r, 'vert')], ['jaune', 'Semaines à revoir', compter(r, 'jaune')], ['rouge', 'Aucune semaine bonne', compter(r, 'rouge')]])
+    + '<ul>' + r.map(x => {
+      const toutes = x.couleur === 'rouge' && x.mauvaises.length > 1;
+      const detail = `contrat ${nbc(x.f[4])} h/sem.` + (x.mauvaises.length && !toutes ? ' · ' + x.mauvaises.map(m => signe(m.ecart)).join(' · ') : '');
+      return tuile(x.couleur, x.f, detail, toutes ? plage : x.mauvaises.map(m => 'S+' + m.k).join(' '));
+    }).join('') + '</ul>';
+}
+
+function resultatRemplacement(fiches, dispos, planning) {
+  const min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  if (!rempl.jour || !rempl.debut || !rempl.fin) return '<p class="mono">Choisis un jour, un début et une fin.</p>';
+  const d = Object.fromEntries(dispos.map(x => [x[0] + '|' + x[1], x[3]]));
+  const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin)) }));
+  const lu = planning && rempl.jour <= planning.jusqua;
+  return legende((lu ? [['vert', 'Peut venir', compter(r, 'vert')], ['jaune', 'Peut venir, dépasse son contrat', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
+    .concat([['rouge', 'Impossible', compter(r, 'rouge')]], lu ? [['present', 'Déjà présent', compter(r, 'present')]] : []))
+    + '<ul>' + r.map(x => tuile(x.couleur, x.f, x.raison)).join('') + '</ul>';
+}
+function ecranRemplacement(fiches, dispos, planning, aujourdhui) {
+  if (!rempl) rempl = { jour: aujourdhui, debut: '12:00', fin: '15:00' };
+  const champ = (id, titre, type) => `<label><small>${titre}</small><input type="${type}" id="r-${id}" value="${rempl[id]}"${type === 'time' ? ' step="900"' : ''}></label>`;
+  return `<div class="choix">${champ('jour', 'Jour', 'date')}${champ('debut', 'Début', 'time')}${champ('fin', 'Fin', 'time')}</div>`
+    + (planning ? '' : '<p class="mono">Planning pas encore lu : seuls les refus certains (dispos, âge, durée) sont en rouge.</p>')
+    + `<div class="res">${resultatRemplacement(fiches, dispos, planning)}</div>`;
+}
+function brancherRemplacement(racine, fiches, dispos, planning) {
+  ['jour', 'debut', 'fin'].forEach(id => { const c = racine.querySelector('#r-' + id); if (c) c.onchange = () => { rempl[id] = c.value; racine.querySelector('.res').innerHTML = resultatRemplacement(fiches, dispos, planning); }; });
+}
 // Application « Heures équipier K2I » : même habillage et même connexion que le pilotage.
 // Assemblée par construire_heures.py ; les tâches viennent du serveur après le code (heures-donnees.js).
 const RESTOS = { '525': 'Istres Craux 525' };
 
-let POLES = [], ONGLETS = [], DEFAUT_JOUR = {}, DEFAUT_NIVEAU = {}, TITRES_LISTE = {}, MENTION = '', EQUIPIERS = [], PAR_NIVEAU = [], VIERGE = false;
+let POLES = [], ONGLETS = [], DEFAUT_JOUR = {}, DEFAUT_NIVEAU = {}, TITRES_LISTE = {}, MENTION = '', EQUIPIERS = [], FICHES = [], DISPOS = [], PLANNING = null, PAR_NIVEAU = [], VIERGE = false;
 const JOURS = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const LIBF = { jour: 'Chaque jour', sem: 'Chaque semaine', quinz: '2 fois par mois', mois: '1 fois par mois', trim: '1 fois par trimestre', ponct: 'Ponctuel' };
 
@@ -753,6 +938,11 @@ function htmlElements(t, o, actif) {
 function compte(liste) { let f = 0, n = 0; liste.forEach(o => tachesDe(o).forEach(t => { if (aVenir(t, o)) return; n++; if (estFait(t, o)) f++; })); return { f, n }; }
 function polesOrdonnes() { const l = POLES.slice(); if (ordrePoles) l.sort((a, b) => ordrePoles.indexOf(a.id) - ordrePoles.indexOf(b.id)); return l; }
 
+function ecranPartie(id) {
+  const auj = enIso(new Date());
+  return id === 'a' ? ecranAtterrissage(FICHES, PLANNING, auj) : id === 'l' ? ecranLissage(FICHES, PLANNING, auj) : ecranRemplacement(FICHES, DISPOS, PLANNING, auj);
+}
+
 function renderApp() {
   if (!roleId) return;
   const cur = courant(), o = infoTab(cur), pole = o.virtuel ? POLES.find(p => p.id === (o.pole || POLES[0].id)) : POLES.find(p => p.onglets.includes(o));
@@ -788,11 +978,12 @@ function renderApp() {
         </div>
       </header>
       <section class="modules" aria-label="Heures équipier">${cartes}</section>
-      ${EQUIPIERS.length ? `<section class="equipe" aria-label="Équipiers"><span class="mono">${EQUIPIERS.length} équipiers</span><ul>${[...EQUIPIERS].sort((a, b) => a[0].localeCompare(b[0], 'fr') || a[1].localeCompare(b[1], 'fr')).map(e => `<li><b>${esc(e[0])}</b> ${esc(e[1])}</li>`).join('')}</ul></section>` : ''}
+      ${FICHES.length ? `<section class="equipe ex" aria-label="${esc(pole.nom)}">${ecranPartie(pole.id)}</section>` : ''}
       ${ordres[cur] ? '<button class="cs-link" id="resetordre" style="justify-self:start">Remettre l\'ordre d\'origine</button>' : ''}
     </main>
   </div>`;
   const q = s => root.querySelectorAll(s);
+  if (pole.id === 'r') brancherRemplacement(root, FICHES, DISPOS, PLANNING);
   q('[data-tab]').forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
   q('[data-aller]').forEach(b => b.onclick = () => { location.hash = b.dataset.aller; });
   q('[data-resto-c]').forEach(b => b.onclick = () => { resto = b.dataset.restoC; sauver('resto', resto); renderApp(); });
@@ -1005,7 +1196,7 @@ function ouvrirDrawer(html) { document.getElementById('dbody').innerHTML = html;
 /* Ce que le serveur envoie après un code valable : le profil et ses tâches. */
 function appliquerEtat(e) {
   roleId = e.role; profil = { nom: e.nom }; FIXE = e.resto || null; VIERGE = !!e.vierge;
-  const d = e.donnees; POLES = d.POLES; DEFAUT_JOUR = d.DEFAUT_JOUR; DEFAUT_NIVEAU = d.DEFAUT_NIVEAU; TITRES_LISTE = d.TITRES_LISTE; MENTION = d.MENTION || ''; EQUIPIERS = d.EQUIPIERS || [];
+  const d = e.donnees; POLES = d.POLES; DEFAUT_JOUR = d.DEFAUT_JOUR; DEFAUT_NIVEAU = d.DEFAUT_NIVEAU; TITRES_LISTE = d.TITRES_LISTE; MENTION = d.MENTION || ''; EQUIPIERS = d.EQUIPIERS || []; FICHES = d.FICHES || []; DISPOS = d.DISPOS || []; PLANNING = d.PLANNING || null;
   ONGLETS = POLES.flatMap(p => p.onglets); PAR_NIVEAU = [];
   regInfos = e.reg || []; ROLES = { [roleId]: { nom: e.nom } }; regInfos.forEach(x => { ROLES[x.role] = { nom: x.nom }; });
   PREFIXE = 'heures-' + roleId + '-';
@@ -1022,7 +1213,7 @@ async function entrer() {
 function sortir() {
   clearTimeout(tInact); clearTimeout(tAvert); cacherToast(); fermerPanneau();
   if (reunion) { reunion = false; clearInterval(reuTimer); clearInterval(clockTimer); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
-  roleId = null; jeton = null; profil = null; regInfos = []; ROLES = {}; POLES = []; ONGLETS = []; PAR_NIVEAU = []; DEFAUT_JOUR = {}; DEFAUT_NIVEAU = {}; TITRES_LISTE = {}; EQUIPIERS = [];
+  roleId = null; jeton = null; profil = null; regInfos = []; ROLES = {}; POLES = []; ONGLETS = []; PAR_NIVEAU = []; DEFAUT_JOUR = {}; DEFAUT_NIVEAU = {}; TITRES_LISTE = {}; EQUIPIERS = []; FICHES = []; DISPOS = []; PLANNING = null; rempl = null;
   try { localStorage.removeItem('heures-jeton'); localStorage.removeItem('heures-etat'); } catch (e) {}
   horsLigne = false; history.replaceState(null, '', location.pathname); render(); majBadgeApp();
 }
