@@ -651,8 +651,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 <script>
 // Application « Heures équipier K2I » : même habillage et même connexion que le pilotage.
 // Assemblée par construire_heures.py ; les tâches viennent du serveur après le code (heures-donnees.js).
-const RESTOS = { '905': 'Rognac 905', '525': 'Istres Craux 525', '649': 'Istres Cognets 649' };
-const COURTS = { '905': 'Rognac', '525': 'Craux', '649': 'Cognets' };
+const RESTOS = { '525': 'Istres Craux 525' };
 
 let POLES = [], ONGLETS = [], DEFAUT_JOUR = {}, DEFAUT_NIVEAU = {}, TITRES_LISTE = {}, MENTION = '', PAR_NIVEAU = [], VIERGE = false;
 const JOURS = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -663,7 +662,7 @@ let FIXE = null, PREFIXE = 'heures-';
 function charger(k, def) { try { const b = localStorage.getItem(PREFIXE + k); if (b) return JSON.parse(b); } catch (e) {} return def; }
 function sauver(k, v) { try { localStorage.setItem(PREFIXE + k, JSON.stringify(v)); } catch (e) {} }
 let faits = {}, ordres = {}, ordrePoles = null, modifs = {}, ajouts = {};
-let resto = '905', filtre = 'tout', theme = 'auto', ouvert = null, lastKey = null, panneau = null, reunion = false, reuTimer = null, clockTimer = null, noClick = 0, noClickRail = 0;
+let resto = '525', filtre = 'tout', theme = 'auto', ouvert = null, lastKey = null, panneau = null, reunion = false, reuTimer = null, clockTimer = null, noClick = 0, noClickRail = 0;
 try { theme = JSON.parse(localStorage.getItem('heures-theme')) || 'auto'; } catch (e) {}
 const root = document.getElementById('root');
 const THEMES = { auto: 'Thème : auto', light: 'Thème : clair', dark: 'Thème : sombre' };
@@ -674,24 +673,16 @@ function appliquerTheme() { if (theme === 'auto') document.documentElement.remov
 const PAR_JOUR = [1, 2, 3, 4, 5, 6].map(n => ({ id: 'jour-' + n, nom: JOURS[n], freq: 'sem', virtuel: n }));
 const DATES_MENU = [1, 15, 20, 31]; // seules dates affichées dans la colonne de gauche
 const PAR_DATE = Array.from({ length: 31 }, (x, i) => i + 1).map(n => ({ id: 'date-' + n, nom: n === 31 ? 'Dernier jour' : n === 1 ? 'Le 1er' : 'Le ' + n, freq: 'mois', virtuel: 'd', date: n, pole: 'm', base: 'm-eq' }));
-// « À trier » n’apparaît que s’il reste quelque chose à ranger.
 // Pas de regroupement : une seule liste par partie.
 const SANS_GROUPES = [];
-const VUES = pole => VIERGE || SANS_GROUPES.includes(pole.id) ? pole.onglets : PAR_NIVEAU.filter(v => v.pole === pole.id && (v.niveau || tachesDe(v).length));
-// Le quotidien se range par catégorie ; tant qu'une tâche n'en a pas, elle reste dans « À trier ».
-const NIVEAUX = [['', 'À trier', 'jq-trier'], ['fin', 'Financier', 'jq-financier'], ['rh', 'RH', 'jq-rh'], ['admin', 'Administratif', 'jq-admin'], ['secu', 'Sécurité alimentaire', 'jq-secu'], ['sur', 'Sécurité des biens et des personnes', 'jq-securite'], ['entr', 'Maintenance et IT', 'jq-entretien'], ['quart', 'Gestion de quart', 'jq-quart'], ['form', 'Formation', 'jq-formation']];
-// Une tâche peut être rangée dans plusieurs catégories (niveau = « quart;entr »).
-const categories = t => { const l = String(t.niveau || '').split(';').filter(k => k && NIVEAUX.some(n => n[0] === k)); return l.length ? l : ['']; };
+const VUES = pole => pole.onglets;
 const premiereVue = id => { const v = VUES(POLES.find(p => p.id === id)); return (v.find(x => tachesDe(x).length) || v[0]).id; };
-// Mêmes catégories pour le quotidien, l'hebdo et le mensuel (règle : toute nouveauté vaut pour les trois).
-const parNiveau = () => POLES.flatMap(p => NIVEAUX.map(([niveau, nom, id]) => ({ id: p.id + id.slice(1), nom, niveau, pole: p.id, base: p.onglets[0].id, freq: p.onglets[0].freq === 'quinz' ? 'mois' : p.onglets[0].freq, virtuel: true })));
 function courant() { const h = location.hash.slice(1), o = infoTab(h); if (VIERGE) return o && ONGLETS.includes(o) ? h : ONGLETS[0].id; if (!o) return premiereVue(POLES[0].id);
   if (o.virtuel) return o.niveau === '' && !tachesDe(o).length ? premiereVue(o.pole) : h;
   const pole = POLES.find(p => p.onglets.includes(o)).id;
   return premiereVue(pole); }
 function infoTab(id) { return ONGLETS.concat(PAR_JOUR, PAR_DATE, PAR_NIVEAU).find(o => o.id === id); }
 function tachesDe(o) {
-  if (o.niveau !== undefined) return POLES.find(p => p.id === o.pole).onglets.flatMap(tachesDe).filter(t => categories(t).includes(o.niveau));
   if (o.date) return ONGLETS.filter(x => x.freq === 'mois').flatMap(tachesDe).filter(t => t.jours.includes(o.date)).map(t => occurrence(t, o.date));
   if (o.virtuel) return ONGLETS.filter(x => x.freq === 'sem').flatMap(tachesDe).filter(t => t.jours.includes(o.virtuel)).map(t => occurrence(t, o.virtuel));
   const base = o.taches.map((t, i) => t && ({ id: o.id + '-' + i, titre: t[0], outils: t[1] || '', detail: t[2] || '', emilie: !!t[3], mails: t[4] || '', points: t[5] || '', cocher: t[6] || '', jour: (DEFAUT_JOUR[o.id] || [])[i], niveau: DEFAUT_NIVEAU[o.id + '-' + i] || '' })).filter(Boolean);
@@ -784,7 +775,7 @@ function renderApp() {
         <div><span class="mono">${pole.nom} · ${esc(RESTOS[resto])}</span><h2 class="${anim ? 'typed' : ''}" aria-label="${esc(o.nom)}">${anim ? lettres(o.nom, 28) : esc(o.nom)}</h2></div>
         <div class="hright">
           <div class="scope seg per" role="group" aria-label="Affichage"><button data-filtre="tout" aria-pressed="${filtre === 'tout'}">Tout</button><button data-filtre="reste" aria-pressed="${filtre === 'reste'}">À faire</button></div>
-          ${FIXE ? `<div class="scope" role="group" aria-label="Restaurant"><button class="fixed" tabindex="-1">${esc(RESTOS[FIXE])}</button></div>` : `<div class="scope seg" role="group" aria-label="Restaurant">${['905', '525', '649'].map(k => `<button data-resto-c="${k}" aria-pressed="${resto === k}">${COURTS[k]}</button>`).join('')}</div>`}
+          <div class="scope" role="group" aria-label="Restaurant"><button class="fixed" tabindex="-1">${esc(RESTOS[resto])}</button></div>
         </div>
       </header>
       ${htmlFrise()}
@@ -898,7 +889,6 @@ function ouvrirTache(id, vue) {
     <label><span class="mono">Tâche</span><textarea name="titre" required>${esc(t.titre)}</textarea></label>
     <label><span class="mono">Outils (séparés par ;)</span><textarea name="outils">${esc(t.outils)}</textarea></label>
     <label><span class="mono">Éléments à cocher un par un (séparés par ;)</span><textarea name="cocher">${esc(t.cocher || '')}</textarea></label>
-    ${o.freq && o.freq !== 'ponct' && o.freq !== 'trim' ? `<fieldset class="cats"><legend class="mono">Catégories (aucune = À trier)</legend>${NIVEAUX.slice(1).map(([k, n]) => `<label><input type="checkbox" name="niveau" value="${k}"${categories(t).includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>` : ''}
     ${o.freq === 'sem' ? `<fieldset class="cats"><legend class="mono">Jours de la semaine</legend>${JOURS.slice(1, 7).map((n, k) => `<label><input type="checkbox" name="jour" value="${k + 1}"${(t.jours || [t.jour]).includes(k + 1) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>` : ''}
     ${o.freq === 'mois' ? `<fieldset class="cats dates"><legend class="mono">Jours du mois (31 = dernier jour)</legend>${PAR_DATE.map(v => `<label><input type="checkbox" name="jour" value="${v.date}"${(t.jours || [+t.jour]).includes(v.date) ? ' checked' : ''}>${v.date}</label>`).join('')}</fieldset>` : ''}
     <label><span class="mono">Commence le (vide = tout de suite)</span><input type="date" name="debut" value="${esc(t.debut || '')}"></label>
@@ -910,7 +900,6 @@ function ouvrirTache(id, vue) {
   const d = document.getElementById('drawer'); d.classList.add('on'); d.setAttribute('aria-hidden', 'false');
   document.getElementById('fiche').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target), v = Object.fromEntries(f);
-    if (o.freq) v.niveau = f.getAll('niveau').join(';');
     if (o.freq === 'sem') v.jour = f.getAll('jour').join(';') || '1';
     if (o.freq === 'mois') v.jour = f.getAll('jour').join(';');
     if (!v.titre.trim()) return;
@@ -973,14 +962,6 @@ function glisser(SEL, rond) {
   function poser() {
     const x = d; d = null; cancelAnimationFrame(x.raf);
     const sur = !rond && document.elementsFromPoint(x.px, x.py).map(e => e.closest('.tab')).find(Boolean);
-    const niv = sur && PAR_NIVEAU.find(v => v.id === sur.dataset.tab);
-    if (niv && infoTab(courant()).niveau !== undefined) {
-      const id = x.w.dataset.mod, vue = infoTab(courant()), t = tachesDe(vue).find(y => y.id === id);
-      // Glisser remplace la catégorie affichée par la cible, les autres restent.
-      const l = niv.niveau ? [...new Set(categories(t).filter(k => k && k !== vue.niveau).concat(niv.niveau))] : [];
-      modifs[id] = Object.assign({}, modifs[id], { niveau: l.join(';') });
-      sauver('modifs', modifs); noClick = Date.now() + 700; x.w.remove(); x.ph.remove(); document.body.classList.remove('glisse'); renderApp(); return;
-    }
     const r = x.ph.getBoundingClientRect();
     x.w.style.transition = 'left .26s, top .26s, transform .26s'; x.w.style.left = r.left + 'px'; x.w.style.top = r.top + 'px'; x.w.style.transform = 'none';
     if (rond) noClickRail = Date.now() + 700; else noClick = Date.now() + 700;
@@ -1030,11 +1011,11 @@ function ouvrirDrawer(html) { document.getElementById('dbody').innerHTML = html;
 function appliquerEtat(e) {
   roleId = e.role; profil = { nom: e.nom }; FIXE = e.resto || null; VIERGE = !!e.vierge;
   const d = e.donnees; POLES = d.POLES; DEFAUT_JOUR = d.DEFAUT_JOUR; DEFAUT_NIVEAU = d.DEFAUT_NIVEAU; TITRES_LISTE = d.TITRES_LISTE; MENTION = d.MENTION || '';
-  ONGLETS = POLES.flatMap(p => p.onglets); PAR_NIVEAU = VIERGE ? [] : parNiveau();
+  ONGLETS = POLES.flatMap(p => p.onglets); PAR_NIVEAU = [];
   regInfos = e.reg || []; ROLES = { [roleId]: { nom: e.nom } }; regInfos.forEach(x => { ROLES[x.role] = { nom: x.nom }; });
   PREFIXE = 'heures-' + roleId + '-';
   faits = charger('faits', {}); ordres = charger('ordre', {}); ordrePoles = charger('poles', null); modifs = charger('modifs', {}); ajouts = charger('ajouts', {});
-  resto = FIXE || charger('resto', '905'); filtre = 'tout'; ouvert = null; lastKey = null;
+  resto = FIXE || '525'; filtre = 'tout'; ouvert = null; lastKey = null;
 }
 function garder(e) { try { localStorage.setItem('heures-etat', JSON.stringify(e)); } catch (x) {} }
 async function entrer() {
