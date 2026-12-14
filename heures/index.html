@@ -642,6 +642,10 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .side .sidebody > * { width: auto; min-width: 0; max-width: 100%; }
 .side * { box-sizing: border-box; }
 .side .footwrap, .side .foot, .side .out, .side .themebtn { min-width: 0; max-width: 100%; }
+.equipe { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.equipe ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.equipe li { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; overflow-wrap: anywhere; }
+.equipe li b { font-weight: 600; }
 @media (max-width: 620px) { .synthese { grid-template-columns: 1fr; } }
 @media print { .ajout, .synthese { display: none !important; } }
 </style>
@@ -659,7 +663,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 // Assemblée par construire_heures.py ; les tâches viennent du serveur après le code (heures-donnees.js).
 const RESTOS = { '525': 'Istres Craux 525' };
 
-let POLES = [], ONGLETS = [], DEFAUT_JOUR = {}, DEFAUT_NIVEAU = {}, TITRES_LISTE = {}, MENTION = '', PAR_NIVEAU = [], VIERGE = false;
+let POLES = [], ONGLETS = [], DEFAUT_JOUR = {}, DEFAUT_NIVEAU = {}, TITRES_LISTE = {}, MENTION = '', EQUIPIERS = [], PAR_NIVEAU = [], VIERGE = false;
 const JOURS = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const LIBF = { jour: 'Chaque jour', sem: 'Chaque semaine', quinz: '2 fois par mois', mois: '1 fois par mois', trim: '1 fois par trimestre', ponct: 'Ponctuel' };
 
@@ -784,6 +788,7 @@ function renderApp() {
         </div>
       </header>
       <section class="modules" aria-label="Heures équipier">${cartes}</section>
+      ${EQUIPIERS.length ? `<section class="equipe" aria-label="Équipiers"><span class="mono">${EQUIPIERS.length} équipiers</span><ul>${[...EQUIPIERS].sort((a, b) => a[0].localeCompare(b[0], 'fr') || a[1].localeCompare(b[1], 'fr')).map(e => `<li><b>${esc(e[0])}</b> ${esc(e[1])}</li>`).join('')}</ul></section>` : ''}
       ${ordres[cur] ? '<button class="cs-link" id="resetordre" style="justify-self:start">Remettre l\'ordre d\'origine</button>' : ''}
     </main>
   </div>`;
@@ -1000,7 +1005,7 @@ function ouvrirDrawer(html) { document.getElementById('dbody').innerHTML = html;
 /* Ce que le serveur envoie après un code valable : le profil et ses tâches. */
 function appliquerEtat(e) {
   roleId = e.role; profil = { nom: e.nom }; FIXE = e.resto || null; VIERGE = !!e.vierge;
-  const d = e.donnees; POLES = d.POLES; DEFAUT_JOUR = d.DEFAUT_JOUR; DEFAUT_NIVEAU = d.DEFAUT_NIVEAU; TITRES_LISTE = d.TITRES_LISTE; MENTION = d.MENTION || '';
+  const d = e.donnees; POLES = d.POLES; DEFAUT_JOUR = d.DEFAUT_JOUR; DEFAUT_NIVEAU = d.DEFAUT_NIVEAU; TITRES_LISTE = d.TITRES_LISTE; MENTION = d.MENTION || ''; EQUIPIERS = d.EQUIPIERS || [];
   ONGLETS = POLES.flatMap(p => p.onglets); PAR_NIVEAU = [];
   regInfos = e.reg || []; ROLES = { [roleId]: { nom: e.nom } }; regInfos.forEach(x => { ROLES[x.role] = { nom: x.nom }; });
   PREFIXE = 'heures-' + roleId + '-';
@@ -1017,7 +1022,7 @@ async function entrer() {
 function sortir() {
   clearTimeout(tInact); clearTimeout(tAvert); cacherToast(); fermerPanneau();
   if (reunion) { reunion = false; clearInterval(reuTimer); clearInterval(clockTimer); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
-  roleId = null; jeton = null; profil = null; regInfos = []; ROLES = {}; POLES = []; ONGLETS = []; PAR_NIVEAU = []; DEFAUT_JOUR = {}; DEFAUT_NIVEAU = {}; TITRES_LISTE = {};
+  roleId = null; jeton = null; profil = null; regInfos = []; ROLES = {}; POLES = []; ONGLETS = []; PAR_NIVEAU = []; DEFAUT_JOUR = {}; DEFAUT_NIVEAU = {}; TITRES_LISTE = {}; EQUIPIERS = [];
   try { localStorage.removeItem('heures-jeton'); localStorage.removeItem('heures-etat'); } catch (e) {}
   horsLigne = false; history.replaceState(null, '', location.pathname); render(); majBadgeApp();
 }
