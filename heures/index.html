@@ -780,11 +780,9 @@ function renderApp() {
       <header class="head">
         <div><span class="mono">${pole.nom} · ${esc(RESTOS[resto])}</span><h2 class="${anim ? 'typed' : ''}" aria-label="${esc(o.nom)}">${anim ? lettres(o.nom, 28) : esc(o.nom)}</h2></div>
         <div class="hright">
-          <div class="scope seg per" role="group" aria-label="Affichage"><button data-filtre="tout" aria-pressed="${filtre === 'tout'}">Tout</button><button data-filtre="reste" aria-pressed="${filtre === 'reste'}">À faire</button></div>
           <div class="scope" role="group" aria-label="Restaurant"><button class="fixed" tabindex="-1">${esc(RESTOS[resto])}</button></div>
         </div>
       </header>
-      ${htmlFrise()}
       <div class="synthese">${resume}</div>
       <div class="avance"><span class="mono">${c.f} faite${c.f > 1 ? 's' : ''} sur ${c.n} · ${pct} %</span><i><u style="width:${pct}%"></u></i></div>
       <section class="modules" aria-label="Heures équipier">${cartes}<button class="ajout" id="ajout">+ Ajouter une tâche</button></section>
@@ -793,19 +791,9 @@ function renderApp() {
     </main>
   </div>`;
   const q = s => root.querySelectorAll(s);
-  q('[data-jour]').forEach(b => b.onclick = () => { if (Date.now() >= noClickFrise) ouvrirJour(b.dataset.jour); });
-  const fr = root.querySelector('.frise-row'); fr.scrollLeft = posFrise; fr.onscroll = () => { posFrise = fr.scrollLeft; };
-  fr.onpointerdown = e => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    const x0 = e.clientX, s0 = fr.scrollLeft;
-    const bouge = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 5) { noClickFrise = Date.now() + 300; fr.scrollLeft = s0 - dx; } };
-    const fin = () => { removeEventListener('pointermove', bouge); removeEventListener('pointerup', fin); if (noClickFrise > Date.now()) noClickFrise = Date.now() + 150; };
-    addEventListener('pointermove', bouge); addEventListener('pointerup', fin);
-  };
   q('[data-tab]').forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
   q('[data-aller]').forEach(b => b.onclick = () => { location.hash = b.dataset.aller; });
   q('[data-resto-c]').forEach(b => b.onclick = () => { resto = b.dataset.restoC; sauver('resto', resto); renderApp(); });
-  q('[data-filtre]').forEach(b => b.onclick = () => { filtre = b.dataset.filtre; renderApp(); });
   q('.rb').forEach(b => b.onclick = () => { if (Date.now() < noClickRail) return; ouvert = b.dataset.pl; q('.rb').forEach(x => x.classList.toggle('open', x.dataset.pl === ouvert)); q('.pp').forEach(x => x.classList.toggle('open', x.dataset.pl === ouvert)); });
   q('[data-fait]').forEach(b => b.onclick = e => { e.stopPropagation(); if (Date.now() < noClick) return; const t = toutes.find(x => x.id === b.dataset.fait); basculer(t, t.o); });
   q('[data-el]').forEach(b => b.onclick = e => { e.stopPropagation(); if (Date.now() < noClick) return; const t = toutes.find(x => x.id === b.dataset.el); basculerElement(t, t.o, b.dataset.nom); });
