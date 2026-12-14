@@ -756,8 +756,8 @@ function renderApp() {
   document.documentElement.setAttribute('data-resto', resto);
   const toutes = ordonnees(o), liste = toutes.filter(t => filtre === 'tout' || (!aVenir(t, o) && !estFait(t, o))), c = compte([o]);
   const pct = c.n ? Math.round(c.f / c.n * 100) : 0;
-  const rail = polesOrdonnes().map(p => { const k = compte(p.onglets); return `<span class="rbw"><button class="rb${p.id === ouvert ? ' open' : ''}${p === pole ? ' has' : ''}" data-pl="${p.id}" aria-pressed="${p.id === ouvert}" title="${p.nom} : ${k.f}/${k.n}"><span>${p.ini}</span><i class="dot"></i></button></span>`; }).join('');
-  const nav = polesOrdonnes().map(p => `<div class="pp${p.id === ouvert ? ' open' : ''}" data-pl="${p.id}"><span class="mono">${p.nom}</span>${VUES(p).map(x => { const k = compte([x]); return (x.id === 'jour-1' ? '<span class="mono sous">Par jour</span>' : '') + (x.date && x === VUES(p).find(y => y.date) ? '<span class="mono sous">Par date</span>' : '') + `<button class="tab" data-tab="${x.id}" ${x.id === cur ? 'aria-current="page"' : ''}><span>${esc(x.nom)}</span><span class="pillcount">${k.f}/${k.n}</span></button>`; }).join('')}</div>`).join('');
+  const rail = polesOrdonnes().map(p => { const k = compte(p.onglets); return `<span class="rbw"><button class="rb${p.id === ouvert ? ' open' : ''}${p === pole ? ' has' : ''}" data-pl="${p.id}" aria-pressed="${p.id === ouvert}" title="${p.nom}"><span>${p.ini}</span><i class="dot"></i></button></span>`; }).join('');
+  const nav = polesOrdonnes().map(p => `<div class="pp${p.id === ouvert ? ' open' : ''}" data-pl="${p.id}"><span class="mono">${p.nom}</span>${VUES(p).map(x => { const k = compte([x]); return (x.id === 'jour-1' ? '<span class="mono sous">Par jour</span>' : '') + (x.date && x === VUES(p).find(y => y.date) ? '<span class="mono sous">Par date</span>' : '') + `<button class="tab" data-tab="${x.id}" ${x.id === cur ? 'aria-current="page"' : ''}><span>${esc(x.nom)}</span></button>`; }).join('')}</div>`).join('');
   const resume = polesOrdonnes().map(p => { const k = compte(p.onglets), v = k.n ? Math.round(k.f / k.n * 100) : 0; return `<button class="syn" data-aller="${p.onglets[0].id}"><span class="mono">${p.nom}</span><b>${v} %</b><i><u style="width:${v}%"></u></i><span class="mono">${k.f} sur ${k.n}</span></button>`; }).join('');
   const cartes = liste.map((t, i) => {
     const plusTard = aVenir(t, o), f = !plusTard && estFait(t, o), outils = t.outils.split(';').map(s => s.trim()).filter(Boolean);
@@ -783,11 +783,8 @@ function renderApp() {
           <div class="scope" role="group" aria-label="Restaurant"><button class="fixed" tabindex="-1">${esc(RESTOS[resto])}</button></div>
         </div>
       </header>
-      <div class="synthese">${resume}</div>
-      <div class="avance"><span class="mono">${c.f} faite${c.f > 1 ? 's' : ''} sur ${c.n} · ${pct} %</span><i><u style="width:${pct}%"></u></i></div>
-      <section class="modules" aria-label="Heures équipier">${cartes}<button class="ajout" id="ajout">+ Ajouter une tâche</button></section>
+      <section class="modules" aria-label="Heures équipier">${cartes}</section>
       ${ordres[cur] ? '<button class="cs-link" id="resetordre" style="justify-self:start">Remettre l\'ordre d\'origine</button>' : ''}
-      <p class="note">Reste appuyé sur une case ou sur un rond pour le déplacer. Pour trier, glisse une case sur une catégorie à gauche, ou choisis-le dans sa fiche. Les cases cochées se remettent à zéro à la période suivante. Tout est enregistré sur cet appareil seulement.</p>
     </main>
   </div>`;
   const q = s => root.querySelectorAll(s);
@@ -809,7 +806,6 @@ function renderApp() {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
     };
   });
-  document.getElementById('ajout').onclick = () => ouvrirTache(null, o);
   const ro = document.getElementById('resetordre'); if (ro) ro.onclick = () => { delete ordres[cur]; sauver('ordre', ordres); renderApp(); };
   document.getElementById('themebtn').onclick = () => { theme = theme === 'auto' ? 'light' : theme === 'light' ? 'dark' : 'auto'; try { localStorage.setItem('heures-theme', JSON.stringify(theme)); } catch (e) {}; appliquerTheme(); renderApp(); };
   const pb = document.getElementById('printbtn'); if (pb) pb.onclick = () => window.print();
