@@ -666,12 +666,15 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex .vert{--c:oklch(.78 .16 158)}.ex .jaune{--c:oklch(.77 .17 62)}.ex .rouge{--c:oklch(.66 .21 20)}.ex .present{--c:oklch(.95 .01 250)}.ex .attente{--c:oklch(.62 .03 250)}
 .ex li,.ex .leg span{background:color-mix(in oklab,var(--c) 17%,var(--panel));border-color:color-mix(in oklab,var(--c) 55%,transparent)!important;color:var(--fg)}
 .ex li{box-shadow:0 0 18px -8px var(--c),inset 3px 0 0 var(--c)}
+.ex .bleu{--c:oklch(.58 .25 278)}
+.ex li.bleu,.ex .leg span.bleu{background:color-mix(in oklab,var(--c) 45%,var(--panel));border-color:var(--c)!important}
 .ex li small{color:color-mix(in oklab,var(--c) 68%,var(--fg))}
 .ex .leg span{color:color-mix(in oklab,var(--c) 75%,var(--fg))}
 .ex .leg span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);margin-right:8px;vertical-align:2px}
 .ex li strong{display:block;font-size:22px;line-height:1.2;margin-top:4px;color:color-mix(in oklab,var(--c) 75%,var(--fg))}
 .ex li .l{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .ex li .l strong.d{font-size:17px;white-space:nowrap;margin:0}
+.ex li.bleu small,.ex .leg span.bleu{color:var(--fg)}
 </style>
 </head><body>
 <div id="root"></div>
@@ -736,7 +739,8 @@ function lissage(f, planning, semaines) {
 }
 
 // Remplacement : rouge = impossible, jaune = dépasse ou aggrave le contrat du mois, vert = dans le contrat,
-// present = déjà prévu sur le créneau, attente = rien ne l'interdit mais le planning n'est pas lu.
+// bleu = dans le contrat mais pause de 30 min à donner (plus de 5 h d'affilée, 4 h pour un mineur ; en orange la pause est
+// écrite sur la case), present = déjà prévu sur le créneau, attente = rien ne l'interdit mais le planning n'est pas lu.
 function remplacement(f, dispos, planning, jour, debut, fin) {
   if (fin <= debut) fin += 1440;
   const duree = fin - debut, mineur = mineurLe(f, jour), js = enDate(jour).getDay(), rouge = raison => ({ couleur: 'rouge', raison });
@@ -761,6 +765,7 @@ function remplacement(f, dispos, planning, jour, debut, fin) {
   if (travailJour + duree > maxJour) return rouge((mineur ? 'Mineur : ' : '') + 'plus de ' + nbh(maxJour) + ' dans la journée');
   if (!lu) return { couleur: 'attente', raison: (mineur ? 'Mineur · dispo' : 'Dispo') + ' · planning pas encore lu' };
 
+  let pause = '';
   const tous = duJour.concat([[jour, debut, fin, duree]]).sort((a, b) => a[1] - b[1]);
   if (Math.max(...tous.map(x => x[2])) - tous[0][1] > 720) return rouge('Amplitude de plus de 12 h');
   // Coupures du jour : des créneaux qui se touchent comptent comme un seul bloc.
@@ -775,6 +780,9 @@ function remplacement(f, dispos, planning, jour, debut, fin) {
     const coupes = jours.filter(j => { const l = travail.filter(x => x[0] === j).sort((a, b) => a[1] - b[1]); return l.some((x, i) => i && x[1] > l[i - 1][2]); });
     if (coupes.length >= 4) return rouge('Déjà 4 coupures cette semaine');
   }
+  // Pause : le bloc d'affilée qui contient le créneau cherché (collé ou non à son créneau de base).
+  const bloc = blocs.find(b => b[0] <= debut && b[1] >= fin);
+  if (bloc[1] - bloc[0] > (mineur ? 240 : 300)) pause = `pause 30 min à donner entre ${hh(bloc[0])} et ${hh(bloc[1])}`;
   // Repos avec la veille et le lendemain.
   const repos = finAvant => mineur ? (mineurLe(f, plus(jour, 730)) ? 840 : 720) : finAvant > 1320 ? 720 : 660;
   const veille = travail.filter(x => x[0] === plus(jour, -1)).map(x => x[2]), demain = travail.filter(x => x[0] === plus(jour, 1)).map(x => x[1]);
@@ -788,8 +796,9 @@ function remplacement(f, dispos, planning, jour, debut, fin) {
     if (![0, 1, 2, 3, 4, 5].some(i => !occupes.has(plus(lun, i)) && !occupes.has(plus(lun, i + 1)))) return rouge('Perdrait ses 2 jours de repos');
   }
   const e = atterrissage(f, planning, jour.slice(0, 7)).ecart, apres = e + duree, pre = mineur ? 'Mineur · ' : '';
-  if (apres > 0) return { couleur: 'jaune', raison: pre + (e > 0 ? `Déjà ${signe(e)}, passerait à ${signe(apres)}` : `Dépasserait de ${nbh(apres)}`) };
-  return { couleur: 'vert', raison: pre + (apres === 0 ? 'Pile au contrat après ce créneau' : `Reste ${nbh(apres)} sur son contrat`) };
+  const aussi = pause ? ' · ' + pause : '';
+  if (apres > 0) return { couleur: 'jaune', raison: pre + (e > 0 ? `Déjà ${signe(e)}, passerait à ${signe(apres)}` : `Dépasserait de ${nbh(apres)}`) + aussi };
+  return { couleur: pause ? 'bleu' : 'vert', raison: pre + (apres === 0 ? 'Pile au contrat après ce créneau' : `Reste ${nbh(apres)} sur son contrat`) + aussi };
 }
 
 /* ---------- Écrans ---------- */
@@ -830,7 +839,7 @@ function resultatRemplacement(fiches, dispos, planning) {
   const d = Object.fromEntries(dispos.map(x => [x[0] + '|' + x[1], x[3]]));
   const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin)) }));
   const lu = planning && rempl.jour <= planning.jusqua;
-  return legende((lu ? [['vert', 'Peut venir', compter(r, 'vert')], ['jaune', 'Peut venir, dépasse son contrat', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
+  return legende((lu ? [['vert', 'Peut venir', compter(r, 'vert')], ['bleu', 'Peut venir, pause 30 min à donner', compter(r, 'bleu')], ['jaune', 'Peut venir, dépasse son contrat', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
     .concat([['rouge', 'Impossible', compter(r, 'rouge')]], lu ? [['present', 'Déjà présent', compter(r, 'present')]] : []))
     + '<ul>' + r.map(x => tuile(x.couleur, x.f, x.raison)).join('') + '</ul>';
 }
