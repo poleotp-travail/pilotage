@@ -1011,7 +1011,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { fermerPanneau(); qu
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) quitterReunion(); });
 addEventListener('hashchange', () => { if (roleId) renderApp(); });
 /* ---------- Connexion : reprise du Pilotage K2I (codes vérifiés par le serveur, jamais écrits dans la page) ---------- */
-const SERVEUR = 'https://script.google.com/a-remplir';
+const SERVEUR = 'https://script.google.com/macros/s/AKfycbw7h1YYl4YJDp4TJa8h1wAp5o7VUubFJiXzCM2GsrWVO3TAhQ75Opd2EUBcDJyJrQE/exec';
 let roleId = null, jeton = null, profil = null, regInfos = [], ROLES = {}, msgLogin = '', horsLigne = false, enEnvoi = 0;
 const estSup = () => roleId === 'superviseur';
 const rolesVisibles = () => regInfos.map(x => x.role);
