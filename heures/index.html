@@ -699,6 +699,7 @@ const plus = (s, n) => { const d = enDate(s); d.setDate(d.getDate() + n); return
 const lundiDe = s => plus(s, -((enDate(s).getDay() + 6) % 7));
 const hh = min => { const m = ((min % 1440) + 1440) % 1440; return Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : ''); };
 const nbh = min => (Math.round(Math.abs(min) / 60 * 100) / 100).toString().replace('.', ',') + ' h';
+const duree_ = min => Math.floor(min / 60) + 'h' + (min % 60 ? String(min % 60).padStart(2, '0') : '');
 const signe = min => (min > 0 ? '+' : '−') + nbh(min);
 const nbc = v => String(Math.round(v * 100) / 100).replace('.', ',');
 
@@ -776,18 +777,19 @@ function remplacement(f, dispos, planning, jour, debut, fin) {
     if (fin > 1290) return rouge('Mineur : fin à 21h30 au plus tard');
   }
   const maxJour = mineur ? 420 : 600, travailJour = duJour.reduce((s, x) => s + x[3], 0);
-  if (travailJour + duree > maxJour) return rouge((mineur ? 'Mineur : ' : '') + 'plus de ' + nbh(maxJour) + ' dans la journée');
+  if (travailJour + duree > maxJour) return rouge((mineur ? 'Mineur : ferait ' : 'Ferait ') + `${duree_(travailJour + duree)} dans la journée, max ${duree_(maxJour)}`);
   if (!lu) return { couleur: 'attente', raison: (mineur ? 'Mineur · dispo' : 'Dispo') + ' · planning pas encore lu' };
 
   let pause = '';
   const tous = duJour.concat([[jour, debut, fin, duree]]).sort((a, b) => a[1] - b[1]);
-  if (Math.max(...tous.map(x => x[2])) - tous[0][1] > 720) return rouge('Amplitude de plus de 12 h');
+  const amplitude = Math.max(...tous.map(x => x[2])) - tous[0][1];
+  if (amplitude > 720) return rouge(`Amplitude de ${duree_(amplitude)}, max 12h`);
   // Coupures du jour : des créneaux qui se touchent comptent comme un seul bloc.
   const blocs = [];
   tous.forEach(x => { const b = blocs[blocs.length - 1]; if (b && x[1] <= b[1]) b[1] = Math.max(b[1], x[2]); else blocs.push([x[1], x[2]]); });
   if (blocs.length > 2) return rouge('Deux coupures dans la journée');
   if (blocs.length === 2) {
-    if (blocs[1][0] - blocs[0][1] > 300) return rouge('Coupure de plus de 5 h');
+    if (blocs[1][0] - blocs[0][1] > 300) return rouge(`Coupure de ${duree_(blocs[1][0] - blocs[0][1])}, max 5h`);
     if (blocs.some(b => b[1] - b[0] < 120)) return rouge('Coupure : une partie de moins de 2 h');
     if (travailJour + duree <= 240) return rouge('4 h ou moins : sans coupure');
     const du = lundiDe(jour), jours = [...new Set(entre(travail, du, plus(du, 6)).map(x => x[0]))].filter(j => j !== jour);
@@ -809,20 +811,20 @@ function remplacement(f, dispos, planning, jour, debut, fin) {
   if (demain.length) { const der = Math.max(...tous.map(x => x[2])), r = repos(der), r0 = Math.min(...demain) + 1440 - der; if (r0 < r) return rouge('Repos : reprend le lendemain à ' + hh(Math.min(...demain))); }
   // Semaine : durée maximale et deux jours de repos consécutifs.
   const lun = lundiDe(jour), sem = entre(travail, lun, plus(lun, 6)), maxSem = mineur ? 2100 : 2880;
-  if (somme(sem) + duree > maxSem) return rouge('Plus de ' + nbh(maxSem) + ' dans la semaine');
+  if (somme(sem) + duree > maxSem) return rouge(`Ferait ${duree_(somme(sem) + duree)} dans la semaine, max ${duree_(maxSem)}`);
   if (!duJour.length) {
     const occupes = new Set(sem.map(x => x[0]).concat(jour));
     if (![0, 1, 2, 3, 4, 5].some(i => !occupes.has(plus(lun, i)) && !occupes.has(plus(lun, i + 1)))) return rouge('Perdrait ses 2 jours de repos');
   }
-  const e = atterrissage(f, planning, jour.slice(0, 7)).ecart, apres = e + duree, pre = mineur ? 'Mineur · ' : '';
-  if (apres > 0) return { couleur: 'jaune', raison: pre + (e > 0 ? `Déjà ${signe(e)}, passerait à ${signe(apres)}` : `Dépasserait de ${nbh(apres)}`), pause };
-  return { couleur: pause ? 'bleu' : 'vert', raison: pre + (apres === 0 ? 'Pile au contrat après ce créneau' : `Reste ${nbh(apres)} sur son contrat`), pause };
+  // Aucun texte sur le contrat (Théo) : la couleur suffit, on n'explique que les refus.
+  const depasse = atterrissage(f, planning, jour.slice(0, 7)).ecart + duree > 0;
+  return { couleur: depasse ? 'jaune' : pause ? 'bleu' : 'vert', raison: '', pause };
 }
 
 /* ---------- Écrans ---------- */
 let rempl = null;
 const tri = l => [...l].sort((a, b) => a[0].localeCompare(b[0], 'fr') || a[1].localeCompare(b[1], 'fr'));
-const tuile = (couleur, f, sous, droite, gros, note) => `<li class="${couleur}"><div class="l"><div><b>${esc(f[0])}</b> ${esc(f[1])}${gros ? `<strong>${esc(gros)}</strong>` : ''}<small>${esc(sous)}</small>${note ? `<small class="note">${esc(note)}</small>` : ''}</div>${droite ? `<strong class="d">${esc(droite)}</strong>` : ''}</div></li>`;
+const tuile = (couleur, f, sous, droite, gros, note) => `<li class="${couleur}"><div class="l"><div><b>${esc(f[0])}</b> ${esc(f[1])}${gros ? `<strong>${esc(gros)}</strong>` : ''}${sous ? `<small>${esc(sous)}</small>` : ''}${note ? `<small class="note">${esc(note)}</small>` : ''}</div>${droite ? `<strong class="d">${esc(droite)}</strong>` : ''}</div></li>`;
 const legende = l => `<div class="leg">${l.map(([c, t, n]) => `<span class="${c}">${t} · ${n}</span>`).join('')}</div>`;
 const compter = (l, c) => l.filter(x => x.couleur === c).length;
 const carte = (titre, valeur) => `<div><small>${titre}</small><b>${valeur}</b></div>`;
@@ -857,7 +859,7 @@ function resultatRemplacement(fiches, dispos, planning) {
   const d = Object.fromEntries(dispos.map(x => [x[0] + '|' + x[1], x[3]]));
   const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin)) }));
   const lu = planning && rempl.jour <= planning.jusqua;
-  return legende((lu ? [['vert', 'Peut venir', compter(r, 'vert')], ['bleu', 'Peut venir, pause 30 min à donner', compter(r, 'bleu')], ['jaune', 'Peut venir, dépasse son contrat', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
+  return legende((lu ? [['vert', 'Peut venir', compter(r, 'vert')], ['bleu', 'Peut venir, pause 30 min à donner', compter(r, 'bleu')], ['jaune', 'Peut venir, après les verts', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
     .concat([['rouge', 'Impossible', compter(r, 'rouge')]], lu ? [['present', 'Déjà présent', compter(r, 'present')]] : []))
     + '<ul>' + r.map(x => tuile(x.couleur, x.f, x.raison, '', '', x.pause)).join('') + '</ul>';
 }
