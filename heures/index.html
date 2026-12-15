@@ -723,6 +723,13 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex .pz li small{display:inline;color:var(--muted)}
 .ex .piste s.mtn{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;z-index:1;background:oklch(.68 .23 25);box-shadow:0 0 8px oklch(.68 .23 25);text-decoration:none}
 .ex .piste s.mtn[hidden]{display:none}
+.ex button.abs{justify-self:start;margin-top:3px;background:transparent;border:1px solid var(--line);border-radius:99px;padding:1px 9px;color:var(--muted);font-family:var(--font-mono);font-size:10.5px;cursor:pointer}
+.ex button.abs:hover{color:var(--fg);border-color:var(--fg)}
+.ex .choix button.abs{align-self:center;padding:8px 14px;font-size:12px;margin:0}
+.ex .rg.parti .qui b{text-decoration:line-through;color:var(--muted)}
+.ex .rg.parti .qui small{color:oklch(.66 .21 20)}
+.ex .rg.parti .piste i{opacity:.28;filter:grayscale(1)}
+.ex .rg .qui{grid-template-columns:minmax(0,1fr) auto;column-gap:6px}.ex .rg .qui b{grid-column:1/-1}.ex .rg .qui button.abs{margin:0;padding:0 7px}
 </style>
 </head><body>
 <div id="root"></div>
@@ -995,6 +1002,14 @@ function pausesDuJour(fiches, planning, jour) {
   return { prevues: prevues.sort(ordre), donner: donner.sort(ordre) };
 }
 
+// Absents signalés dans l'appli : ils ne comptent plus dans la trame ni dans le remplacement (contrat et lissage inchangés).
+let absences = {}, marquer = null;
+const estAbsent = (c, jour) => (absences[jour] || []).includes(c);
+function avecAbsents(planning) {
+  if (!planning) return planning;
+  return { ...planning, heures: Object.fromEntries(Object.entries(planning.heures).map(([c, l]) => [c, l.map(x => x[1] !== null && estAbsent(c, x[0]) ? [x[0], null, null, x[3]] : x)])) };
+}
+
 /* ---------- Écrans ---------- */
 let rempl = null;
 function lecture(planning) {
@@ -1088,19 +1103,23 @@ function contenuTrame(fiches, planning, sup) {
     .concat((planning.libres || []).filter(x => x[0] === trameJour).map(x => ({ nom: 'Non attribué', libre: true, l: [[x[1], x[2], x[3] || '']] })));
   if (!gens.length) return '<p class="mono">Aucune trame lue pour ce jour.</p>';
   gens.forEach(o => { o.l.sort((a, b) => a[0] - b[0]); o.d = o.l[0][0]; o.f = Math.max(...o.l.map(x => x[1])); });
+  gens.forEach(o => { o.absent = !o.libre && estAbsent(o.cle, trameJour); });
   gens.sort((a, b) => a.d - b.d || a.f - b.f);
+  const presents = gens.filter(o => !o.absent), auj = enIso(new Date());
   const de = Math.floor(Math.min(...gens.map(o => o.d)) / 60) * 60, a = Math.ceil(Math.max(...gens.map(o => o.f)) / 60) * 60, larg = a - de;
   const pc = m => (m - de) / larg * 100, dans = (x, p, q) => Math.max(0, Math.min(x[1], q) - Math.max(x[0], p));
   const heures = Array.from({ length: larg / 60 }, (x, i) => de + i * 60), dec = m => (m / 60).toFixed(2).replace('.', ',');
   // Les pauses du jour sont réservées à l'administrateur (Théo).
-  const pauses = sup ? pausesDuJour(fiches, planning, trameJour) : { donner: [], prevues: [] };
+  const pauses = sup ? pausesDuJour(fiches, avecAbsents(planning), trameJour) : { donner: [], prevues: [] };
   const rang = o => {
-    const midi = o.l.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.l.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
+    const n = o.libre ? -1 : fiches.findIndex(f => cle(f) === o.cle);
+    const bouton = n < 0 || trameJour < auj || !marquer ? '' : `<button type="button" class="abs" data-n="${n}" data-v="${o.absent ? 0 : 1}">${o.absent ? 'Annuler' : 'Absent ?'}</button>`;
+    const midi = o.absent ? 0 : o.l.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.absent ? 0 : o.l.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
     const barres = o.l.map(x => `<i class="${teinte(x[2])}" style="left:${pc(x[0])}%;width:${(x[1] - x[0]) / larg * 100}%"><b>${esc(x[2])}</b><span><u>${hh(x[0])}</u><u>${hh(x[1])}</u></span></i>`).join('');
     const marques = pauses.donner.filter(p => p.t !== null && cle(p.f) === o.cle).map(p => `<em style="left:${pc(p.t)}%;width:${30 / larg * 100}%" title="Pause à ${hh(p.t)}"></em>`).join('');
-    return `<div class="rg${o.libre ? ' libre' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${hh(o.d)}–${hh(o.f)}</small></div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}<s class="mtn" hidden></s></div><div class="n">${dec(soir)}</div></div>`;
+    return `<div class="rg${o.libre ? ' libre' : ''}${o.absent ? ' parti' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${o.absent ? 'Absent · ' : ''}${hh(o.d)}–${hh(o.f)}</small>${bouton}</div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}<s class="mtn" hidden></s></div><div class="n">${dec(soir)}</div></div>`;
   };
-  const totaux = heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${dec(gens.reduce((t, o) => t + o.l.reduce((u, x) => u + dans(x, h, h + 60), 0), 0))}</span>`).join('');
+  const totaux = heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${dec(presents.reduce((t, o) => t + o.l.reduce((u, x) => u + dans(x, h, h + 60), 0), 0))}</span>`).join('');
   const nom = f => esc(f[1] + ' ' + f[0]);
   const bloc = (titre, l) => !l.length ? '' : `<div class="pz"><small>${titre} · ${l.length}</small><ul>${l.join('')}</ul></div>`;
   return `<div class="tr"><div class="grille" style="--col:${larg / 60}" data-de="${de}" data-larg="${larg}">`
@@ -1116,7 +1135,14 @@ function ecranTrame(fiches, planning, aujourdhui, sup) {
     + `<div class="res">${planning ? contenuTrame(fiches, planning, sup) : '<p class="mono">Planning pas encore lu : la trame arrivera avec le robot.</p>'}</div>`;
 }
 function brancherTrame(racine, fiches, planning, sup) {
-  const c = racine.querySelector('#t-jour');
+  const c = racine.querySelector('#t-jour'), res = racine.querySelector('.res');
+  if (res && planning) res.onclick = async e => {
+    const b = e.target.closest('button.abs');
+    if (!b) return;
+    b.disabled = true; b.textContent = '…';
+    if (await marquer(b.dataset.n, trameJour, b.dataset.v)) { res.innerHTML = contenuTrame(fiches, planning, sup); placerTrait(racine); }
+    else { b.disabled = false; b.textContent = 'Échec, réessaie'; }
+  };
   if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning, sup); placerTrait(racine); };
   placerTrait(racine);
   clearInterval(horloge);
@@ -1133,10 +1159,12 @@ function resultatRemplacement(fiches, dispos, planning) {
   let fin = min(rempl.fin); if (fin <= min(rempl.debut)) fin += 1440;
   const la = !lu ? [] : tri(fiches).map(f => ({ f, x: entrees(planning, f).find(x => x[0] === rempl.jour && x[1] !== null && x[1] < fin && x[2] > min(rempl.debut)) })).filter(o => o.x);
   if (!la.some(o => cle(o.f) === rempl.qui)) rempl.qui = '';
-  const qui = `<div class="choix"><label><small>Qui tu remplaces</small><select id="r-qui"><option value="">Rajout</option>${la.map(o => `<option value="${esc(cle(o.f))}"${cle(o.f) === rempl.qui ? ' selected' : ''}>${esc(o.f[0] + ' ' + o.f[1])} · ${hh(o.x[1])}–${hh(o.x[2])}</option>`).join('')}</select></label></div>`;
+  const qui = `<div class="choix"><label><small>Qui tu remplaces</small><select id="r-qui"><option value="">Rajout</option>${la.map(o => `<option value="${esc(cle(o.f))}"${cle(o.f) === rempl.qui ? ' selected' : ''}>${esc(o.f[0] + ' ' + o.f[1])} · ${hh(o.x[1])}–${hh(o.x[2])}${estAbsent(cle(o.f), rempl.jour) ? ' · absent' : ''}</option>`).join('')}</select></label>`
+    + (rempl.qui && marquer && !estAbsent(rempl.qui, rempl.jour) ? `<button type="button" class="abs" data-n="${fiches.findIndex(f => cle(f) === rempl.qui)}">Marquer absent</button>` : '') + '</div>';
   if (rempl.qui) { planning = sansRemplace(planning, rempl.qui, rempl.jour, min(rempl.debut), fin); fiches = fiches.filter(f => cle(f) !== rempl.qui); }
   const eff = lu ? effectif(planning, rempl.jour) : [], bas = Math.min(...eff.map(x => x.n)), haut = Math.max(1, ...eff.map(x => x.n));
   const trous = !eff.length ? '' : `<div class="trous"><small>Équipiers prévus heure par heure</small><div>${eff.map(x => `<span class="${x.n === bas ? 'creux' : ''}" style="--barre:${Math.round(x.n / haut * 42) + 2}px"><b>${x.n}</b><i></i>${hh(x.h)}</span>`).join('')}</div></div>`;
+  if (lu) planning = avecAbsents(planning);
   const present = f => entrees(planning, f).some(x => x[0] === rempl.jour && x[1] !== null) ? 0 : 1;
   const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin), maintenant) }))
     .sort((a, b) => RANG[a.couleur] - RANG[b.couleur] || present(a.f) - present(b.f));
@@ -1155,12 +1183,18 @@ function brancherRemplacement(racine, fiches, dispos, planning) {
   const res = racine.querySelector('.res'), maj = () => { res.innerHTML = resultatRemplacement(fiches, dispos, planning); };
   ['jour', 'debut', 'fin'].forEach(id => { const c = racine.querySelector('#r-' + id); if (c) c.onchange = () => { rempl[id] = c.value; maj(); }; });
   if (res) res.onchange = e => { if (e.target.id === 'r-qui') { rempl.qui = e.target.value; maj(); } };
+  if (res) res.onclick = async e => {
+    const b = e.target.closest('button.abs');
+    if (!b) return;
+    b.disabled = true; b.textContent = '…';
+    if (await marquer(b.dataset.n, rempl.jour, '1')) maj(); else { b.disabled = false; b.textContent = 'Échec, réessaie'; }
+  };
 }
 // Application « Heures équipier K2I » : même habillage et même connexion que le pilotage.
 // Assemblée par construire_heures.py ; les tâches viennent du serveur après le code (heures-donnees.js).
 const RESTOS = { '525': 'Istres Craux 525' };
 
-let POLES = [], ONGLETS = [], DEFAUT_JOUR = {}, DEFAUT_NIVEAU = {}, TITRES_LISTE = {}, MENTION = '', EQUIPIERS = [], FICHES = [], DISPOS = [], PLANNING = null, PAR_NIVEAU = [], VIERGE = false;
+let POLES = [], ONGLETS = [], DEFAUT_JOUR = {}, DEFAUT_NIVEAU = {}, TITRES_LISTE = {}, MENTION = '', EQUIPIERS = [], FICHES = [], DISPOS = [], PLANNING = null, ABSENTS = {}, PAR_NIVEAU = [], VIERGE = false;
 const JOURS = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const LIBF = { jour: 'Chaque jour', sem: 'Chaque semaine', quinz: '2 fois par mois', mois: '1 fois par mois', trim: '1 fois par trimestre', ponct: 'Ponctuel' };
 
@@ -1250,7 +1284,14 @@ function htmlElements(t, o, actif) {
 function compte(liste) { let f = 0, n = 0; liste.forEach(o => tachesDe(o).forEach(t => { if (aVenir(t, o)) return; n++; if (estFait(t, o)) f++; })); return { f, n }; }
 function polesOrdonnes() { const l = POLES.slice(); if (ordrePoles) l.sort((a, b) => ordrePoles.indexOf(a.id) - ordrePoles.indexOf(b.id)); return l; }
 
+async function marquerAbsent(n, jour, val) {
+  const r = await appel({ a: 'absent', t: jeton, n, jour, val });
+  if (!r.ok) return false;
+  ABSENTS = absences = r.absents;
+  return true;
+}
 function ecranPartie(id) {
+  absences = ABSENTS; marquer = marquerAbsent;
   const auj = enIso(new Date());
   return id === 'a' ? ecranAtterrissage(FICHES, PLANNING, auj) : id === 'l' ? ecranLissage(FICHES, PLANNING, auj, DISPOS) : id === 't' ? ecranTrame(FICHES, PLANNING, auj, estSup()) : ecranRemplacement(FICHES, DISPOS, PLANNING, auj);
 }
@@ -1510,7 +1551,7 @@ function ouvrirDrawer(html) { document.getElementById('dbody').innerHTML = html;
 /* Ce que le serveur envoie après un code valable : le profil et ses tâches. */
 function appliquerEtat(e) {
   roleId = e.role; profil = { nom: e.nom }; FIXE = e.resto || null; VIERGE = !!e.vierge;
-  const d = e.donnees; POLES = d.POLES; DEFAUT_JOUR = d.DEFAUT_JOUR; DEFAUT_NIVEAU = d.DEFAUT_NIVEAU; TITRES_LISTE = d.TITRES_LISTE; MENTION = d.MENTION || ''; EQUIPIERS = d.EQUIPIERS || []; FICHES = d.FICHES || []; DISPOS = d.DISPOS || []; PLANNING = d.PLANNING || null;
+  const d = e.donnees; POLES = d.POLES; DEFAUT_JOUR = d.DEFAUT_JOUR; DEFAUT_NIVEAU = d.DEFAUT_NIVEAU; TITRES_LISTE = d.TITRES_LISTE; MENTION = d.MENTION || ''; EQUIPIERS = d.EQUIPIERS || []; FICHES = d.FICHES || []; DISPOS = d.DISPOS || []; PLANNING = d.PLANNING || null; ABSENTS = d.ABSENTS || {};
   ONGLETS = POLES.flatMap(p => p.onglets); PAR_NIVEAU = [];
   regInfos = e.reg || []; ROLES = { [roleId]: { nom: e.nom } }; regInfos.forEach(x => { ROLES[x.role] = { nom: x.nom }; });
   PREFIXE = 'heures-' + roleId + '-';
@@ -1527,7 +1568,7 @@ async function entrer() {
 function sortir() {
   clearTimeout(tInact); clearTimeout(tAvert); cacherToast(); fermerPanneau();
   if (reunion) { reunion = false; clearInterval(reuTimer); clearInterval(clockTimer); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
-  roleId = null; jeton = null; profil = null; regInfos = []; ROLES = {}; POLES = []; ONGLETS = []; PAR_NIVEAU = []; DEFAUT_JOUR = {}; DEFAUT_NIVEAU = {}; TITRES_LISTE = {}; EQUIPIERS = []; FICHES = []; DISPOS = []; PLANNING = null; rempl = null;
+  roleId = null; jeton = null; profil = null; regInfos = []; ROLES = {}; POLES = []; ONGLETS = []; PAR_NIVEAU = []; DEFAUT_JOUR = {}; DEFAUT_NIVEAU = {}; TITRES_LISTE = {}; EQUIPIERS = []; FICHES = []; DISPOS = []; PLANNING = null; ABSENTS = {}; absences = {}; rempl = null;
   try { localStorage.removeItem('heures-jeton'); localStorage.removeItem('heures-etat'); } catch (e) {}
   horsLigne = false; history.replaceState(null, '', location.pathname); render(); majBadgeApp();
 }
