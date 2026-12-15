@@ -684,6 +684,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex summary{cursor:pointer;color:var(--muted)}
 .ex ul ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
 .ex ul ol li{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
+.ex li small.note{white-space:pre-line}
 </style>
 </head><body>
 <div id="root"></div>
@@ -754,9 +755,9 @@ function lissage(f, planning, semaines) {
 // Heure idéale d'une pause de 30 min dans le bloc [a, b] : au moins 2 h travaillées avant, au moins 1 h après, pas plus de
 // `max` minutes d'affilée de chaque côté ; on prend le quart d'heure où il reste le plus d'équipiers prévus (à égalité, le
 // plus proche du milieu). `autres` = [début, fin] des autres équipiers ce jour-là. null si aucun horaire ne convient.
-function pauseIdeale(autres, a, b, max) {
+function pauseIdeale(autres, a, b, max, passe = -1) {
   let mieux = null;
-  for (let t = Math.ceil(Math.max(a + 120, b - max - 30) / 15) * 15; t <= Math.min(a + max, b - 90); t += 15) {
+  for (let t = Math.ceil(Math.max(a + 120, b - max - 30, passe) / 15) * 15; t <= Math.min(a + max, b - 90); t += 15) {
     const monde = Math.min(...[t, t + 15].map(q => autres.filter(x => x[0] <= q && x[1] >= q + 15).length));
     const loin = Math.abs(t + 15 - (a + b) / 2);
     if (!mieux || monde > mieux.monde || (monde === mieux.monde && loin < mieux.loin)) mieux = { t, monde, loin };
@@ -764,9 +765,9 @@ function pauseIdeale(autres, a, b, max) {
   return mieux && mieux.t;
 }
 
-function remplacementStrict(f, dispos, planning, jour, debut, fin) {
+function remplacementStrict(f, dispos, planning, jour, debut, fin, passe = -1, moins = 0) {
   if (fin <= debut) fin += 1440;
-  const duree = fin - debut, mineur = mineurLe(f, jour), js = enDate(jour).getDay(), rouge = raison => ({ couleur: 'rouge', raison });
+  const duree = fin - debut - moins, mineur = mineurLe(f, jour), js = enDate(jour).getDay(), rouge = raison => ({ couleur: 'rouge', raison });
   const lu = planning && jour <= planning.jusqua, tout = entrees(planning, f), travail = tout.filter(x => x[1] !== null);
   const duJour = travail.filter(x => x[0] === jour).sort((a, b) => a[1] - b[1]);
   if (lu) {
@@ -809,8 +810,9 @@ function remplacementStrict(f, dispos, planning, jour, debut, fin) {
   const max = mineur ? 240 : 300;
   if (bloc[1] - bloc[0] > max) {
     const autres = Object.entries(planning.heures).filter(([c]) => c !== cle(f)).flatMap(([, l]) => l.filter(x => x[0] === jour && x[1] !== null).map(x => [x[1], x[2]]));
-    const ideal = pauseIdeale(autres, bloc[0], bloc[1], max);
-    pause = `Pause 30 min entre ${hh(bloc[0])} et ${hh(bloc[1])}` + (ideal === null ? '' : ` / idéale à ${hh(ideal)}`);
+    const ideal = pauseIdeale(autres, bloc[0], bloc[1], max, passe);
+    const des = Math.max(bloc[0], Math.min(Math.ceil(passe / 15) * 15, bloc[1] - 30));
+    pause = `Pause 30 min entre ${hh(des)} et ${hh(bloc[1])}` + (ideal === null ? '' : ` / idéale à ${hh(ideal)}`);
   }
   // Repos avec la veille et le lendemain.
   const repos = finAvant => mineur ? (mineurLe(f, plus(jour, 730)) ? 840 : 720) : finAvant > 1320 ? 720 : 660;
@@ -829,27 +831,43 @@ function remplacementStrict(f, dispos, planning, jour, debut, fin) {
   return { couleur: depasse ? 'jaune' : pause ? 'bleu' : 'vert', raison: '', pause };
 }
 
-// Rouge rattrapable (Théo : « les rouges rattrapables sont des bleus ») : il suffit de raccourcir d'1 h au plus, d'abord
-// son horaire du jour (le créneau cherché reste entier), sinon le créneau cherché. La raison du refus reste affichée.
-function remplacement(f, dispos, planning, jour, debut, fin) {
+// Rouge rattrapable (Théo : « les rouges rattrapables sont des bleus ») : il suffit d'1 h au plus. On propose chaque solution
+// qui marche, au choix du manager : finir plus tôt, lui donner de la pause en plus, commencer plus tard. `maintenant` =
+// { jour, min } : le jour même, on ne change plus ce qui est déjà passé. La raison du refus reste affichée.
+function remplacement(f, dispos, planning, jour, debut, fin, maintenant) {
   if (fin <= debut) fin += 1440;
-  const strict = remplacementStrict(f, dispos, planning, jour, debut, fin);
+  const passe = !maintenant || jour > maintenant.jour ? -1 : jour < maintenant.jour ? 1e9 : maintenant.min;
+  const strict = remplacementStrict(f, dispos, planning, jour, debut, fin, passe);
   if (strict.couleur !== 'rouge') return strict;
   const lu = planning && jour <= planning.jusqua, duJour = lu ? entrees(planning, f).filter(x => x[0] === jour && x[1] !== null) : [];
   const apres = duJour.filter(x => x[1] >= fin).sort((a, b) => b[2] - a[2])[0], avant = duJour.filter(x => x[2] <= debut).sort((a, b) => a[1] - b[1])[0];
   const avec = (ancien, nouveau) => ({ ...planning, heures: { ...planning.heures, [cle(f)]: entrees(planning, f).map(x => x === ancien ? nouveau : x) } });
-  for (let k = 15; k <= 60; k += 15) {
-    const essais = [];
-    if (apres && apres[2] - apres[1] - k >= 120) essais.push([avec(apres, [jour, apres[1], apres[2] - k, apres[3] - k]), debut, fin, `s’il finit à ${hh(apres[2] - k)} au lieu de ${hh(apres[2])}`]);
-    if (avant && avant[2] - avant[1] - k >= 120) essais.push([avec(avant, [jour, avant[1] + k, avant[2], avant[3] - k]), debut, fin, `s’il commence à ${hh(avant[1] + k)} au lieu de ${hh(avant[1])}`]);
-    if (fin - debut - k >= 60) essais.push([planning, debut, fin - k, `si fin à ${hh(fin - k)} au lieu de ${hh(fin)}`], [planning, debut + k, fin, `si début à ${hh(debut + k)} au lieu de ${hh(debut)}`]);
-    for (const [p, d, a, texte] of essais) {
-      const r = remplacementStrict(f, dispos, p, jour, d, a);
-      if (r.couleur === 'rouge' || r.couleur === 'present') continue;
-      return { couleur: r.couleur === 'vert' ? 'bleu' : r.couleur, raison: strict.raison, ajuste: 'Possible ' + texte, pause: r.pause };
+  const essai = (p, d, a, moins) => { const r = remplacementStrict(f, dispos, p, jour, d, a, passe, moins); return r.couleur === 'rouge' || r.couleur === 'present' ? null : r; };
+  const solutions = {
+    tot: k => [apres && apres[2] - k > passe && apres[2] - apres[1] - k >= 120 && [avec(apres, [jour, apres[1], apres[2] - k, apres[3] - k]), debut, fin, `finir à ${hh(apres[2] - k)} au lieu de ${hh(apres[2])}`],
+      fin - k > passe && fin - debut - k >= 60 && [planning, debut, fin - k, `finir à ${hh(fin - k)} au lieu de ${hh(fin)}`]],
+    // Pause en plus : mêmes horaires, k minutes de travail en moins sur son créneau de base s'il n'est pas fini, sinon sur
+    // le créneau cherché.
+    pause: k => {
+      if (k < 30) return [];
+      const texte = `lui donner ${k < 60 ? k + ' min' : duree_(k)} de pause en plus`;
+      return [...[apres, avant].filter(x => x && x[2] - k > passe && x[3] - k >= 120).map(x => [avec(x, [jour, x[1], x[2], x[3] - k]), debut, fin, texte]),
+        fin - Math.max(debut, passe) >= k + 60 && [planning, debut, fin, texte, k]];
+    },
+    tard: k => [avant && avant[1] > passe && avant[2] - avant[1] - k >= 120 && [avec(avant, [jour, avant[1] + k, avant[2], avant[3] - k]), debut, fin, `commencer à ${hh(avant[1] + k)} au lieu de ${hh(avant[1])}`],
+      debut > passe && fin - debut - k >= 60 && [planning, debut + k, fin, `commencer à ${hh(debut + k)} au lieu de ${hh(debut)}`]]
+  };
+  const trouves = [];
+  for (const type of Object.values(solutions)) {
+    for (let k = 15; k <= 60; k += 15) {
+      let r, texte;
+      for (const e of type(k).filter(Boolean)) if ((r = essai(e[0], e[1], e[2], e[4]))) { texte = e[3]; break; }
+      if (r) { trouves.push({ r, texte }); break; }
     }
   }
-  return strict;
+  if (!trouves.length) return strict;
+  const couleur = trouves.some(t => t.r.couleur === 'vert' || t.r.couleur === 'bleu') ? 'bleu' : trouves[0].r.couleur;
+  return { couleur, raison: strict.raison, ajuste: (trouves.length > 1 ? 'Possible, au choix :\n· ' : 'Possible : ') + trouves.map(t => t.texte).join('\n· '), pause: trouves[0].r.pause };
 }
 
 /* ---------- Écrans ---------- */
@@ -927,8 +945,9 @@ function resultatRemplacement(fiches, dispos, planning) {
   if (!rempl.jour || !rempl.debut || !rempl.fin) return '<p class="mono">Choisis un jour, un début et une fin.</p>';
   const d = Object.fromEntries(dispos.map(x => [x[0] + '|' + x[1], x[3]]));
   const lu = planning && rempl.jour <= planning.jusqua;
+  const d0 = new Date(), maintenant = { jour: enIso(d0), min: d0.getHours() * 60 + d0.getMinutes() };
   const present = f => entrees(planning, f).some(x => x[0] === rempl.jour && x[1] !== null) ? 0 : 1;
-  const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin)) }))
+  const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin), maintenant) }))
     .sort((a, b) => RANG[a.couleur] - RANG[b.couleur] || present(a.f) - present(b.f));
   return legende((lu ? [['bleu', 'Pause ou horaire à ajuster', compter(r, 'bleu')], ['vert', 'Peut venir', compter(r, 'vert')], ['jaune', 'Peut venir, après les verts', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
     .concat([['rouge', 'Impossible', compter(r, 'rouge')]], lu ? [['present', 'Déjà présent', compter(r, 'present')]] : []))
