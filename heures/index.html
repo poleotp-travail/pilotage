@@ -685,6 +685,15 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex ul ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
 .ex ul ol li{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
 .ex li small.note{white-space:pre-line}
+.ex .choix select{background:var(--panel);border:0;color:var(--fg);font-family:inherit;font-size:17px;font-weight:600;padding:0;min-height:28px;max-width:100%;color-scheme:dark}
+:root[data-theme="light"] .ex .choix select{color-scheme:light}
+.ex .trous{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;gap:8px;min-width:0}
+.ex .trous>small{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ex .trous>div{display:flex;gap:4px;overflow-x:auto}
+.ex .trous span{flex:1 0 34px;display:grid;grid-template-rows:auto 44px auto;gap:3px;justify-items:center;font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.ex .trous b{color:var(--fg);font-size:13px}
+.ex .trous i{display:block;align-self:end;justify-self:stretch;min-height:0;height:var(--barre);border-radius:5px;background:color-mix(in oklab,var(--fg) 22%,var(--panel))}
+.ex .trous .creux i{background:oklch(.77 .17 62)}.ex .trous .creux b{color:oklch(.77 .17 62)}
 </style>
 </head><body>
 <div id="root"></div>
@@ -870,6 +879,28 @@ function remplacement(f, dispos, planning, jour, debut, fin, maintenant) {
   return { couleur, raison: strict.raison, ajuste: (trouves.length > 1 ? 'Possible, au choix :\n· ' : 'Possible : ') + trouves.map(t => t.texte).join('\n· '), pause: trouves[0].r.pause };
 }
 
+// Qui tu remplaces : on retire de son planning la partie comprise dans le créneau cherché (il ne compte plus dans l'effectif).
+function sansRemplace(planning, qui, jour, debut, fin) {
+  if (fin <= debut) fin += 1440;
+  const l = (planning.heures[qui] || []).flatMap(x => {
+    if (x[0] !== jour || x[1] === null || x[1] >= fin || x[2] <= debut) return [x];
+    return [[x[1], Math.min(x[2], debut)], [Math.max(x[1], fin), x[2]]].filter(([a, b]) => b > a).map(([a, b]) => [jour, a, b, b - a]);
+  });
+  return { ...planning, heures: { ...planning.heures, [qui]: l } };
+}
+// Équipiers prévus heure par heure (le minimum de chaque heure), de la première prise de poste à la dernière sortie.
+function effectif(planning, jour) {
+  const l = Object.values(planning.heures).flatMap(x => x.filter(e => e[0] === jour && e[1] !== null));
+  if (!l.length) return [];
+  const out = [], prem = Math.min(...l.map(x => x[1])), der = Math.max(...l.map(x => x[2]));
+  for (let h = Math.floor(prem / 60) * 60; h < der; h += 60) {
+    // Seuls comptent les quarts d'heure entre la première arrivée et le dernier départ.
+    const q = [h, h + 15, h + 30, h + 45].filter(t => t >= prem && t + 15 <= der);
+    if (q.length) out.push({ h, n: Math.min(...q.map(t => l.filter(x => x[1] <= t && x[2] >= t + 15).length)) });
+  }
+  return out;
+}
+
 /* ---------- Écrans ---------- */
 let rempl = null;
 function lecture(planning) {
@@ -946,22 +977,32 @@ function resultatRemplacement(fiches, dispos, planning) {
   const d = Object.fromEntries(dispos.map(x => [x[0] + '|' + x[1], x[3]]));
   const lu = planning && rempl.jour <= planning.jusqua;
   const d0 = new Date(), maintenant = { jour: enIso(d0), min: d0.getHours() * 60 + d0.getMinutes() };
+  // Liste de ceux qui sont prévus sur le créneau ; « Rajout » = un renfort, on ne remplace personne.
+  let fin = min(rempl.fin); if (fin <= min(rempl.debut)) fin += 1440;
+  const la = !lu ? [] : tri(fiches).map(f => ({ f, x: entrees(planning, f).find(x => x[0] === rempl.jour && x[1] !== null && x[1] < fin && x[2] > min(rempl.debut)) })).filter(o => o.x);
+  if (!la.some(o => cle(o.f) === rempl.qui)) rempl.qui = '';
+  const qui = `<div class="choix"><label><small>Qui tu remplaces</small><select id="r-qui"><option value="">Rajout</option>${la.map(o => `<option value="${esc(cle(o.f))}"${cle(o.f) === rempl.qui ? ' selected' : ''}>${esc(o.f[0] + ' ' + o.f[1])} · ${hh(o.x[1])}–${hh(o.x[2])}</option>`).join('')}</select></label></div>`;
+  if (rempl.qui) { planning = sansRemplace(planning, rempl.qui, rempl.jour, min(rempl.debut), fin); fiches = fiches.filter(f => cle(f) !== rempl.qui); }
+  const eff = lu ? effectif(planning, rempl.jour) : [], bas = Math.min(...eff.map(x => x.n)), haut = Math.max(1, ...eff.map(x => x.n));
+  const trous = !eff.length ? '' : `<div class="trous"><small>Équipiers prévus heure par heure</small><div>${eff.map(x => `<span class="${x.n === bas ? 'creux' : ''}" style="--barre:${Math.round(x.n / haut * 42) + 2}px"><b>${x.n}</b><i></i>${hh(x.h)}</span>`).join('')}</div></div>`;
   const present = f => entrees(planning, f).some(x => x[0] === rempl.jour && x[1] !== null) ? 0 : 1;
   const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin), maintenant) }))
     .sort((a, b) => RANG[a.couleur] - RANG[b.couleur] || present(a.f) - present(b.f));
-  return legende((lu ? [['bleu', 'Pause ou horaire à ajuster', compter(r, 'bleu')], ['vert', 'Peut venir', compter(r, 'vert')], ['jaune', 'Peut venir, après les verts', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
+  return qui + trous + legende((lu ? [['bleu', 'Pause ou horaire à ajuster', compter(r, 'bleu')], ['vert', 'Peut venir', compter(r, 'vert')], ['jaune', 'Peut venir, après les verts', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
     .concat([['rouge', 'Impossible', compter(r, 'rouge')]], lu ? [['present', 'Déjà présent', compter(r, 'present')]] : []))
     + '<ul>' + r.map(x => tuile(x.couleur, x.f, x.raison, '', '', [x.ajuste, x.pause])).join('') + '</ul>';
 }
 function ecranRemplacement(fiches, dispos, planning, aujourdhui) {
-  if (!rempl) rempl = { jour: aujourdhui, debut: '12:00', fin: '15:00' };
+  if (!rempl) rempl = { jour: aujourdhui, debut: '12:00', fin: '15:00', qui: '' };
   const champ = (id, titre, type) => `<label><small>${titre}</small><input type="${type}" id="r-${id}" value="${rempl[id]}"${type === 'time' ? ' step="900"' : ''}></label>`;
   return lecture(planning) + `<div class="choix">${champ('jour', 'Jour', 'date')}${champ('debut', 'Début', 'time')}${champ('fin', 'Fin', 'time')}</div>`
     + (planning ? '' : '<p class="mono">Planning pas encore lu : seuls les refus certains (dispos, âge, durée) sont en rouge.</p>')
     + `<div class="res">${resultatRemplacement(fiches, dispos, planning)}</div>`;
 }
 function brancherRemplacement(racine, fiches, dispos, planning) {
-  ['jour', 'debut', 'fin'].forEach(id => { const c = racine.querySelector('#r-' + id); if (c) c.onchange = () => { rempl[id] = c.value; racine.querySelector('.res').innerHTML = resultatRemplacement(fiches, dispos, planning); }; });
+  const res = racine.querySelector('.res'), maj = () => { res.innerHTML = resultatRemplacement(fiches, dispos, planning); };
+  ['jour', 'debut', 'fin'].forEach(id => { const c = racine.querySelector('#r-' + id); if (c) c.onchange = () => { rempl[id] = c.value; maj(); }; });
+  if (res) res.onchange = e => { if (e.target.id === 'r-qui') { rempl.qui = e.target.value; maj(); } };
 }
 // Application « Heures équipier K2I » : même habillage et même connexion que le pilotage.
 // Assemblée par construire_heures.py ; les tâches viennent du serveur après le code (heures-donnees.js).
