@@ -1074,7 +1074,7 @@ const POSTES = [['cuisine', 'cui'], ['comptoir', 'cpt'], ['huile', 'hui'], ['swi
 const teinte = poste => (POSTES.find(([n]) => (poste || '').toLowerCase().startsWith(n)) || ['', 'aut'])[1];
 const SOIR = 960; // 16h : la trame compte à part le midi et le soir.
 let trameJour = '';
-function contenuTrame(fiches, planning) {
+function contenuTrame(fiches, planning, sup) {
   const gens = fiches.map(f => ({ nom: f[1] + ' ' + f[0], cle: cle(f), l: entrees(planning, f).filter(x => x[0] === trameJour && x[1] !== null).map(x => [x[1], x[2], x[4] || '']) })).filter(o => o.l.length)
     .concat((planning.libres || []).filter(x => x[0] === trameJour).map(x => ({ nom: 'Non attribué', libre: true, l: [[x[1], x[2], x[3] || '']] })));
   if (!gens.length) return '<p class="mono">Aucune trame lue pour ce jour.</p>';
@@ -1083,7 +1083,8 @@ function contenuTrame(fiches, planning) {
   const de = Math.floor(Math.min(...gens.map(o => o.d)) / 60) * 60, a = Math.ceil(Math.max(...gens.map(o => o.f)) / 60) * 60, larg = a - de;
   const pc = m => (m - de) / larg * 100, dans = (x, p, q) => Math.max(0, Math.min(x[1], q) - Math.max(x[0], p));
   const heures = Array.from({ length: larg / 60 }, (x, i) => de + i * 60), dec = m => (m / 60).toFixed(2).replace('.', ',');
-  const pauses = pausesDuJour(fiches, planning, trameJour);
+  // Les pauses du jour sont réservées à l'administrateur (Théo).
+  const pauses = sup ? pausesDuJour(fiches, planning, trameJour) : { donner: [], prevues: [] };
   const rang = o => {
     const midi = o.l.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.l.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
     const barres = o.l.map(x => `<i class="${teinte(x[2])}" style="left:${pc(x[0])}%;width:${(x[1] - x[0]) / larg * 100}%"><b>${esc(x[2])}</b><span><u>${hh(x[0])}</u><u>${hh(x[1])}</u></span></i>`).join('');
@@ -1100,14 +1101,14 @@ function contenuTrame(fiches, planning) {
     + bloc('Pauses à donner', pauses.donner.map(p => `<li><b>${p.t === null ? '?' : hh(p.t)}</b> ${nom(p.f)} <small>${p.t === null ? 'à placer à la main' : `${hh(p.de)}–${hh(p.a)} d’affilée`}</small></li>`))
     + bloc('Pauses déjà dans la trame', pauses.prevues.map(p => `<li><b>${hh(p.de)}</b> ${nom(p.f)} <small>jusqu’à ${hh(p.a)}</small></li>`));
 }
-function ecranTrame(fiches, planning, aujourdhui) {
+function ecranTrame(fiches, planning, aujourdhui, sup) {
   if (!trameJour) trameJour = aujourdhui;
   return lecture(planning) + `<div class="choix"><label><small>Jour</small><input type="date" id="t-jour" value="${trameJour}"></label></div>`
-    + `<div class="res">${planning ? contenuTrame(fiches, planning) : '<p class="mono">Planning pas encore lu : la trame arrivera avec le robot.</p>'}</div>`;
+    + `<div class="res">${planning ? contenuTrame(fiches, planning, sup) : '<p class="mono">Planning pas encore lu : la trame arrivera avec le robot.</p>'}</div>`;
 }
-function brancherTrame(racine, fiches, planning) {
+function brancherTrame(racine, fiches, planning, sup) {
   const c = racine.querySelector('#t-jour');
-  if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning); };
+  if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning, sup); };
 }
 
 function resultatRemplacement(fiches, dispos, planning) {
@@ -1239,7 +1240,7 @@ function polesOrdonnes() { const l = POLES.slice(); if (ordrePoles) l.sort((a, b
 
 function ecranPartie(id) {
   const auj = enIso(new Date());
-  return id === 'a' ? ecranAtterrissage(FICHES, PLANNING, auj) : id === 'l' ? ecranLissage(FICHES, PLANNING, auj, DISPOS) : id === 't' ? ecranTrame(FICHES, PLANNING, auj) : ecranRemplacement(FICHES, DISPOS, PLANNING, auj);
+  return id === 'a' ? ecranAtterrissage(FICHES, PLANNING, auj) : id === 'l' ? ecranLissage(FICHES, PLANNING, auj, DISPOS) : id === 't' ? ecranTrame(FICHES, PLANNING, auj, estSup()) : ecranRemplacement(FICHES, DISPOS, PLANNING, auj);
 }
 
 function renderApp() {
@@ -1284,7 +1285,7 @@ function renderApp() {
   const q = s => root.querySelectorAll(s);
   if (pole.id === 'r') brancherRemplacement(root, FICHES, DISPOS, PLANNING);
   if (pole.id === 'l') brancherLissage(root);
-  if (pole.id === 't') brancherTrame(root, FICHES, PLANNING);
+  if (pole.id === 't') brancherTrame(root, FICHES, PLANNING, estSup());
   q('[data-tab]').forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
   q('[data-aller]').forEach(b => b.onclick = () => { location.hash = b.dataset.aller; });
   q('[data-resto-c]').forEach(b => b.onclick = () => { resto = b.dataset.restoC; sauver('resto', resto); renderApp(); });
