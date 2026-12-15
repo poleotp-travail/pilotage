@@ -730,6 +730,9 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex .rg.parti .qui small{color:oklch(.66 .21 20)}
 .ex .rg.parti .piste i{opacity:.28;filter:grayscale(1)}
 .ex .rg .qui{grid-template-columns:minmax(0,1fr) auto;column-gap:6px}.ex .rg .qui b{grid-column:1/-1}.ex .rg .qui button.abs{margin:0;padding:0 7px}
+.ex .rg .qui button.abs{justify-self:end}.ex .rg .qui .abq{grid-column:1/-1;font-size:11px}.ex .rg .qui .abq button.abs{margin-left:4px}
+.ex .rg.parti .piste i,.ex .piste i.vide{opacity:.28;filter:grayscale(1)}
+.ex .abq{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px}.ex .rg .qui .abq button.abs{margin:0}
 </style>
 </head><body>
 <div id="root"></div>
@@ -1004,10 +1007,40 @@ function pausesDuJour(fiches, planning, jour) {
 
 // Absents signalés dans l'appli : ils ne comptent plus dans la trame ni dans le remplacement (contrat et lissage inchangés).
 let absences = {}, marquer = null;
-const estAbsent = (c, jour) => (absences[jour] || []).includes(c);
+// Services d'une journée : un seul bloc = la journée ('j') ; avec une coupure, le midi ('m') puis le soir ('s').
+// Absence : 'NOM|Prénom' (journée) ou 'NOM|Prénom|m' / '|s'.
+function services(l) {
+  const b = fusion(l.filter(x => x[1] !== null), PAUSE_MAX);
+  return b.map(([de, a], i) => ({ s: b.length === 1 ? 'j' : i ? 's' : 'm', de, a }));
+}
+const serviceDe = (l, x) => (services(l).find(v => x[1] >= v.de && x[2] <= v.a) || { s: 'j' }).s;
+const estAbsent = (c, jour, s) => (absences[jour] || []).some(a => a === c || a === c + '|' + s);
 function avecAbsents(planning) {
   if (!planning) return planning;
-  return { ...planning, heures: Object.fromEntries(Object.entries(planning.heures).map(([c, l]) => [c, l.map(x => x[1] !== null && estAbsent(c, x[0]) ? [x[0], null, null, x[3]] : x)])) };
+  return { ...planning, heures: Object.fromEntries(Object.entries(planning.heures).map(([c, l]) => [c, l.map(x => x[1] !== null && estAbsent(c, x[0], serviceDe(l.filter(y => y[0] === x[0]), x)) ? [x[0], null, null, x[3]] : x)])) };
+}
+// Boutons d'absence d'un équipier pour un jour. `demande` : on vient de marquer le midi, on propose aussi le soir.
+let demande = '', avis = '';
+function boutonsAbsence(c, n, jour, l) {
+  if (!marquer || jour < enIso(new Date())) return '';
+  const v = services(l), b = (s, val, soir, texte) => `<button type="button" class="abs" data-n="${n}" data-s="${s}" data-v="${val}" data-soir="${soir ? 1 : 0}">${texte}</button>`;
+  if (demande === c + jour && v.some(x => x.s === 's' && !estAbsent(c, jour, 's')))
+    return `<span class="abq">Aussi ce soir ? ${b('s', 1, true, 'Oui')}<button type="button" class="abs non">Non</button></span>`;
+  const boutons = v.map(x => {
+    const parti = estAbsent(c, jour, x.s), nom = x.s === 'm' ? ' midi' : x.s === 's' ? ' soir' : '';
+    return b(x.s, parti ? 0 : 1, x.a > 1080, parti ? 'Annuler' + nom : 'Absent' + nom + ' ?');
+  }).join(' ');
+  return v.length > 1 ? `<span class="abq">${boutons}</span>` : boutons;
+}
+// Clic sur un de ces boutons : enregistre, prépare la question « aussi ce soir ? » et le mot sur la notification.
+async function cliquerAbsence(b, jour, fiches) {
+  if (b.classList.contains('non')) { demande = ''; return true; }
+  b.disabled = true; b.textContent = '…';
+  const r = await marquer(b.dataset.n, jour, b.dataset.v, b.dataset.s, b.dataset.soir);
+  if (!r) { b.disabled = false; b.textContent = 'Échec, réessaie'; return false; }
+  demande = b.dataset.s === 'm' && b.dataset.v === '1' ? cle(fiches[b.dataset.n]) + jour : '';
+  avis = r.notif === true ? 'Manager du soir prévenu' : r.notif === false ? 'Notification non envoyée : préviens le manager du soir' : '';
+  return true;
 }
 
 /* ---------- Écrans ---------- */
@@ -1099,13 +1132,13 @@ function placerTrait(racine) {
   g.querySelectorAll('s.mtn').forEach(x => { x.hidden = !vu; x.style.left = pc + '%'; });
 }
 function contenuTrame(fiches, planning, sup) {
-  const gens = fiches.map(f => ({ nom: f[1] + ' ' + f[0], cle: cle(f), l: entrees(planning, f).filter(x => x[0] === trameJour && x[1] !== null).map(x => [x[1], x[2], x[4] || '']) })).filter(o => o.l.length)
+  const gens = fiches.map(f => ({ nom: f[1] + ' ' + f[0], cle: cle(f), jour: entrees(planning, f).filter(x => x[0] === trameJour), l: entrees(planning, f).filter(x => x[0] === trameJour && x[1] !== null).map(x => [x[1], x[2], x[4] || '', serviceDe(entrees(planning, f).filter(y => y[0] === trameJour), x)]) })).filter(o => o.l.length)
     .concat((planning.libres || []).filter(x => x[0] === trameJour).map(x => ({ nom: 'Non attribué', libre: true, l: [[x[1], x[2], x[3] || '']] })));
   if (!gens.length) return '<p class="mono">Aucune trame lue pour ce jour.</p>';
   gens.forEach(o => { o.l.sort((a, b) => a[0] - b[0]); o.d = o.l[0][0]; o.f = Math.max(...o.l.map(x => x[1])); });
-  gens.forEach(o => { o.absent = !o.libre && estAbsent(o.cle, trameJour); });
+  gens.forEach(o => { o.parti = x => !o.libre && estAbsent(o.cle, trameJour, x[3]); o.la = o.l.filter(x => !o.parti(x)); o.absent = !o.la.length; });
   gens.sort((a, b) => a.d - b.d || a.f - b.f);
-  const presents = gens.filter(o => !o.absent), auj = enIso(new Date());
+  
   const de = Math.floor(Math.min(...gens.map(o => o.d)) / 60) * 60, a = Math.ceil(Math.max(...gens.map(o => o.f)) / 60) * 60, larg = a - de;
   const pc = m => (m - de) / larg * 100, dans = (x, p, q) => Math.max(0, Math.min(x[1], q) - Math.max(x[0], p));
   const heures = Array.from({ length: larg / 60 }, (x, i) => de + i * 60), dec = m => (m / 60).toFixed(2).replace('.', ',');
@@ -1113,16 +1146,16 @@ function contenuTrame(fiches, planning, sup) {
   const pauses = sup ? pausesDuJour(fiches, avecAbsents(planning), trameJour) : { donner: [], prevues: [] };
   const rang = o => {
     const n = o.libre ? -1 : fiches.findIndex(f => cle(f) === o.cle);
-    const bouton = n < 0 || trameJour < auj || !marquer ? '' : `<button type="button" class="abs" data-n="${n}" data-v="${o.absent ? 0 : 1}">${o.absent ? 'Annuler' : 'Absent ?'}</button>`;
-    const midi = o.absent ? 0 : o.l.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.absent ? 0 : o.l.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
-    const barres = o.l.map(x => `<i class="${teinte(x[2])}" style="left:${pc(x[0])}%;width:${(x[1] - x[0]) / larg * 100}%"><b>${esc(x[2])}</b><span><u>${hh(x[0])}</u><u>${hh(x[1])}</u></span></i>`).join('');
+    const bouton = n < 0 ? '' : boutonsAbsence(o.cle, n, trameJour, o.jour);
+    const midi = o.la.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.la.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
+    const barres = o.l.map(x => `<i class="${teinte(x[2])}${o.parti(x) ? ' vide' : ''}" style="left:${pc(x[0])}%;width:${(x[1] - x[0]) / larg * 100}%"><b>${esc(x[2])}</b><span><u>${hh(x[0])}</u><u>${hh(x[1])}</u></span></i>`).join('');
     const marques = pauses.donner.filter(p => p.t !== null && cle(p.f) === o.cle).map(p => `<em style="left:${pc(p.t)}%;width:${30 / larg * 100}%" title="Pause à ${hh(p.t)}"></em>`).join('');
-    return `<div class="rg${o.libre ? ' libre' : ''}${o.absent ? ' parti' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${o.absent ? 'Absent · ' : ''}${hh(o.d)}–${hh(o.f)}</small>${bouton}</div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}<s class="mtn" hidden></s></div><div class="n">${dec(soir)}</div></div>`;
+    return `<div class="rg${o.libre ? ' libre' : ''}${o.absent ? ' parti' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${o.absent ? 'Absent · ' : o.la.length < o.l.length ? 'Absent en partie · ' : ''}${hh(o.d)}–${hh(o.f)}</small>${bouton}</div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}<s class="mtn" hidden></s></div><div class="n">${dec(soir)}</div></div>`;
   };
-  const totaux = heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${dec(presents.reduce((t, o) => t + o.l.reduce((u, x) => u + dans(x, h, h + 60), 0), 0))}</span>`).join('');
+  const totaux = heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${dec(gens.reduce((t, o) => t + o.la.reduce((u, x) => u + dans(x, h, h + 60), 0), 0))}</span>`).join('');
   const nom = f => esc(f[1] + ' ' + f[0]);
   const bloc = (titre, l) => !l.length ? '' : `<div class="pz"><small>${titre} · ${l.length}</small><ul>${l.join('')}</ul></div>`;
-  return `<div class="tr"><div class="grille" style="--col:${larg / 60}" data-de="${de}" data-larg="${larg}">`
+  return (avis ? `<p class="lu vieux">${avis}</p>` : '') + `<div class="tr"><div class="grille" style="--col:${larg / 60}" data-de="${de}" data-larg="${larg}">`
     + `<div class="rg tete"><div class="qui"></div><div class="n">Midi</div><div class="axe">${heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${String(Math.floor(h / 60) % 24).padStart(2, '0')}</span>`).join('')}</div><div class="n">Soir</div></div>`
     + `<div class="rg tete"><div class="qui"><b>Heures</b></div><div class="n"></div><div class="axe">${totaux}</div><div class="n"></div></div>`
     + gens.map(rang).join('') + '</div></div>'
@@ -1136,12 +1169,11 @@ function ecranTrame(fiches, planning, aujourdhui, sup) {
 }
 function brancherTrame(racine, fiches, planning, sup) {
   const c = racine.querySelector('#t-jour'), res = racine.querySelector('.res');
+  avis = ''; demande = '';
   if (res && planning) res.onclick = async e => {
     const b = e.target.closest('button.abs');
     if (!b) return;
-    b.disabled = true; b.textContent = '…';
-    if (await marquer(b.dataset.n, trameJour, b.dataset.v)) { res.innerHTML = contenuTrame(fiches, planning, sup); placerTrait(racine); }
-    else { b.disabled = false; b.textContent = 'Échec, réessaie'; }
+    if (await cliquerAbsence(b, trameJour, fiches)) { res.innerHTML = contenuTrame(fiches, planning, sup); placerTrait(racine); }
   };
   if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning, sup); placerTrait(racine); };
   placerTrait(racine);
@@ -1159,8 +1191,8 @@ function resultatRemplacement(fiches, dispos, planning) {
   let fin = min(rempl.fin); if (fin <= min(rempl.debut)) fin += 1440;
   const la = !lu ? [] : tri(fiches).map(f => ({ f, x: entrees(planning, f).find(x => x[0] === rempl.jour && x[1] !== null && x[1] < fin && x[2] > min(rempl.debut)) })).filter(o => o.x);
   if (!la.some(o => cle(o.f) === rempl.qui)) rempl.qui = '';
-  const qui = `<div class="choix"><label><small>Qui tu remplaces</small><select id="r-qui"><option value="">Rajout</option>${la.map(o => `<option value="${esc(cle(o.f))}"${cle(o.f) === rempl.qui ? ' selected' : ''}>${esc(o.f[0] + ' ' + o.f[1])} · ${hh(o.x[1])}–${hh(o.x[2])}${estAbsent(cle(o.f), rempl.jour) ? ' · absent' : ''}</option>`).join('')}</select></label>`
-    + (rempl.qui && marquer && !estAbsent(rempl.qui, rempl.jour) ? `<button type="button" class="abs" data-n="${fiches.findIndex(f => cle(f) === rempl.qui)}">Marquer absent</button>` : '') + '</div>';
+  const qui = `<div class="choix"><label><small>Qui tu remplaces</small><select id="r-qui"><option value="">Rajout</option>${la.map(o => `<option value="${esc(cle(o.f))}"${cle(o.f) === rempl.qui ? ' selected' : ''}>${esc(o.f[0] + ' ' + o.f[1])} · ${hh(o.x[1])}–${hh(o.x[2])}${estAbsent(cle(o.f), rempl.jour, serviceDe(entrees(planning, o.f).filter(y => y[0] === rempl.jour), o.x)) ? ' · absent' : ''}</option>`).join('')}</select></label>`
+    + (rempl.qui ? boutonsAbsence(rempl.qui, fiches.findIndex(f => cle(f) === rempl.qui), rempl.jour, (planning.heures[rempl.qui] || []).filter(x => x[0] === rempl.jour)) : '') + (avis ? `<p class="lu vieux">${avis}</p>` : '') + '</div>';
   if (rempl.qui) { planning = sansRemplace(planning, rempl.qui, rempl.jour, min(rempl.debut), fin); fiches = fiches.filter(f => cle(f) !== rempl.qui); }
   const eff = lu ? effectif(planning, rempl.jour) : [], bas = Math.min(...eff.map(x => x.n)), haut = Math.max(1, ...eff.map(x => x.n));
   const trous = !eff.length ? '' : `<div class="trous"><small>Équipiers prévus heure par heure</small><div>${eff.map(x => `<span class="${x.n === bas ? 'creux' : ''}" style="--barre:${Math.round(x.n / haut * 42) + 2}px"><b>${x.n}</b><i></i>${hh(x.h)}</span>`).join('')}</div></div>`;
@@ -1186,8 +1218,7 @@ function brancherRemplacement(racine, fiches, dispos, planning) {
   if (res) res.onclick = async e => {
     const b = e.target.closest('button.abs');
     if (!b) return;
-    b.disabled = true; b.textContent = '…';
-    if (await marquer(b.dataset.n, rempl.jour, '1')) maj(); else { b.disabled = false; b.textContent = 'Échec, réessaie'; }
+    if (await cliquerAbsence(b, rempl.jour, fiches)) maj();
   };
 }
 // Application « Heures équipier K2I » : même habillage et même connexion que le pilotage.
@@ -1284,11 +1315,11 @@ function htmlElements(t, o, actif) {
 function compte(liste) { let f = 0, n = 0; liste.forEach(o => tachesDe(o).forEach(t => { if (aVenir(t, o)) return; n++; if (estFait(t, o)) f++; })); return { f, n }; }
 function polesOrdonnes() { const l = POLES.slice(); if (ordrePoles) l.sort((a, b) => ordrePoles.indexOf(a.id) - ordrePoles.indexOf(b.id)); return l; }
 
-async function marquerAbsent(n, jour, val) {
-  const r = await appel({ a: 'absent', t: jeton, n, jour, val });
-  if (!r.ok) return false;
+async function marquerAbsent(n, jour, val, s, soir) {
+  const r = await appel({ a: 'absent', t: jeton, n, jour, val, s, soir });
+  if (!r.ok) return null;
   ABSENTS = absences = r.absents;
-  return true;
+  return r;
 }
 function ecranPartie(id) {
   absences = ABSENTS; marquer = marquerAbsent;
