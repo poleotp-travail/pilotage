@@ -721,6 +721,8 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex .pz ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:4px 18px;margin-top:8px}
 .ex .pz ul li{background:none;border:0;box-shadow:none;border-radius:0;padding:2px 0;font-size:13px}
 .ex .pz li small{display:inline;color:var(--muted)}
+.ex .piste s.mtn{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;z-index:1;background:oklch(.68 .23 25);box-shadow:0 0 8px oklch(.68 .23 25);text-decoration:none}
+.ex .piste s.mtn[hidden]{display:none}
 </style>
 </head><body>
 <div id="root"></div>
@@ -1073,7 +1075,14 @@ const RANG = { bleu: 0, vert: 1, attente: 2, jaune: 3, present: 4, rouge: 5 };
 const POSTES = [['cuisine', 'cui'], ['comptoir', 'cpt'], ['huile', 'hui'], ['swing', 'swg'], ['pr', 'pre'], ['close', 'clo'], ['open', 'ope'], ['lobby', 'ope']];
 const teinte = poste => (POSTES.find(([n]) => (poste || '').toLowerCase().startsWith(n)) || ['', 'aut'])[1];
 const SOIR = 960; // 16h : la trame compte à part le midi et le soir.
-let trameJour = '';
+let trameJour = '', horloge = 0;
+// Trait « maintenant » : seulement sur la trame du jour ; il avance tout seul, chaque minute.
+function placerTrait(racine) {
+  const g = racine.querySelector('.grille');
+  if (!g) return;
+  const d = new Date(), pc = (d.getHours() * 60 + d.getMinutes() - g.dataset.de) / g.dataset.larg * 100, vu = enIso(d) === trameJour && pc >= 0 && pc <= 100;
+  g.querySelectorAll('s.mtn').forEach(x => { x.hidden = !vu; x.style.left = pc + '%'; });
+}
 function contenuTrame(fiches, planning, sup) {
   const gens = fiches.map(f => ({ nom: f[1] + ' ' + f[0], cle: cle(f), l: entrees(planning, f).filter(x => x[0] === trameJour && x[1] !== null).map(x => [x[1], x[2], x[4] || '']) })).filter(o => o.l.length)
     .concat((planning.libres || []).filter(x => x[0] === trameJour).map(x => ({ nom: 'Non attribué', libre: true, l: [[x[1], x[2], x[3] || '']] })));
@@ -1089,12 +1098,12 @@ function contenuTrame(fiches, planning, sup) {
     const midi = o.l.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.l.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
     const barres = o.l.map(x => `<i class="${teinte(x[2])}" style="left:${pc(x[0])}%;width:${(x[1] - x[0]) / larg * 100}%"><b>${esc(x[2])}</b><span><u>${hh(x[0])}</u><u>${hh(x[1])}</u></span></i>`).join('');
     const marques = pauses.donner.filter(p => p.t !== null && cle(p.f) === o.cle).map(p => `<em style="left:${pc(p.t)}%;width:${30 / larg * 100}%" title="Pause à ${hh(p.t)}"></em>`).join('');
-    return `<div class="rg${o.libre ? ' libre' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${hh(o.d)}–${hh(o.f)}</small></div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}</div><div class="n">${dec(soir)}</div></div>`;
+    return `<div class="rg${o.libre ? ' libre' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${hh(o.d)}–${hh(o.f)}</small></div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}<s class="mtn" hidden></s></div><div class="n">${dec(soir)}</div></div>`;
   };
   const totaux = heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${dec(gens.reduce((t, o) => t + o.l.reduce((u, x) => u + dans(x, h, h + 60), 0), 0))}</span>`).join('');
   const nom = f => esc(f[1] + ' ' + f[0]);
   const bloc = (titre, l) => !l.length ? '' : `<div class="pz"><small>${titre} · ${l.length}</small><ul>${l.join('')}</ul></div>`;
-  return `<div class="tr"><div class="grille" style="--col:${larg / 60}">`
+  return `<div class="tr"><div class="grille" style="--col:${larg / 60}" data-de="${de}" data-larg="${larg}">`
     + `<div class="rg tete"><div class="qui"></div><div class="n">Midi</div><div class="axe">${heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${String(Math.floor(h / 60) % 24).padStart(2, '0')}</span>`).join('')}</div><div class="n">Soir</div></div>`
     + `<div class="rg tete"><div class="qui"><b>Heures</b></div><div class="n"></div><div class="axe">${totaux}</div><div class="n"></div></div>`
     + gens.map(rang).join('') + '</div></div>'
@@ -1108,7 +1117,10 @@ function ecranTrame(fiches, planning, aujourdhui, sup) {
 }
 function brancherTrame(racine, fiches, planning, sup) {
   const c = racine.querySelector('#t-jour');
-  if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning, sup); };
+  if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning, sup); placerTrait(racine); };
+  placerTrait(racine);
+  clearInterval(horloge);
+  horloge = setInterval(() => placerTrait(racine), 60000);
 }
 
 function resultatRemplacement(fiches, dispos, planning) {
