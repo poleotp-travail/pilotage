@@ -571,6 +571,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 [data-pl="a"] { --ph: 190; }
 [data-pl="l"] { --ph: 280; }
 [data-pl="r"] { --ph: 40; }
+[data-pl="t"] { --ph: 150; }
 .synthese { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .syn { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px 16px; display: grid; gap: 6px; text-align: left; color: var(--fg); cursor: pointer; }
 .syn:hover { border-color: var(--accent); }
@@ -694,6 +695,32 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex .trous b{color:var(--fg);font-size:13px}
 .ex .trous i{display:block;align-self:end;justify-self:stretch;min-height:0;height:var(--barre);border-radius:5px;background:color-mix(in oklab,var(--fg) 22%,var(--panel))}
 .ex .trous .creux i{background:oklch(.77 .17 62)}.ex .trous .creux b{color:oklch(.77 .17 62)}
+/* Trame du jour : une ligne par personne, comme la trame imprimée, au style de l'appli. */
+.ex .tr{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.ex .grille{min-width:920px}
+.ex .rg{display:grid;grid-template-columns:168px 46px minmax(0,1fr) 46px;align-items:stretch;border-top:1px solid var(--line)}
+.ex .rg:first-child{border-top:0}
+.ex .rg .qui{position:sticky;left:0;z-index:2;background:var(--panel);padding:6px 10px;display:grid;align-content:center;font-size:12.5px}
+.ex .rg .qui small{color:var(--muted);font-family:var(--font-mono);font-size:11px}
+.ex .rg .n{display:grid;place-items:center;font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.ex .rg.libre .qui b{color:oklch(.77 .17 62)}
+.ex .axe{display:grid;grid-template-columns:repeat(var(--col),minmax(0,1fr))}
+.ex .axe span{border-left:1px solid var(--line);padding:6px 3px;font-family:var(--font-mono);font-size:11px}
+.ex .axe span.soir{border-left:2.5px solid var(--fg)}
+.ex .piste{position:relative;min-height:46px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100% / var(--col)))}
+.ex .piste i{position:absolute;top:5px;bottom:5px;box-sizing:border-box;border-radius:8px;border:1px solid var(--c);background:color-mix(in oklab,var(--c) 34%,var(--panel));display:grid;align-content:space-between;padding:2px 6px;font-style:normal;overflow:hidden;white-space:nowrap}
+.ex .piste b{font-size:12px;line-height:1.3}
+.ex .piste i span{display:flex;justify-content:space-between;gap:4px;font-family:var(--font-mono);font-size:10px}
+.ex .piste u{text-decoration:none}
+.ex .piste em{position:absolute;top:2px;bottom:2px;z-index:1;border-radius:4px;border:1.5px dashed var(--fg);background:var(--bg)}
+.ex .ope{--c:oklch(.86 .15 98)}.ex .cui{--c:oklch(.6 .18 280)}.ex .cpt{--c:oklch(.65 .18 22)}.ex .hui{--c:oklch(.5 .08 45)}.ex .swg{--c:oklch(.74 .16 52)}.ex .pre{--c:oklch(.78 .11 232)}.ex .clo{--c:oklch(.68 .14 245)}.ex .aut{--c:oklch(.62 .03 250)}
+.ex .pz{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.ex .pz>small,.ex .pz>summary{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ex .pz.ctl{border-color:oklch(.77 .17 62)}
+.ex .pz>summary{color:var(--fg);cursor:pointer}
+.ex .pz ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:4px 18px;margin-top:8px}
+.ex .pz ul li{background:none;border:0;box-shadow:none;border-radius:0;padding:2px 0;font-size:13px}
+.ex .pz li small{display:inline;color:var(--muted)}
 </style>
 </head><body>
 <div id="root"></div>
@@ -706,7 +733,8 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 </aside>
 <script>
 // Calculs et écrans Atterrissage, Lissage, Remplacement. Aucune donnée ici : tout vient du serveur.
-// PLANNING (rempli plus tard par le robot) : { lu: 'AAAA-MM-JJTHH:MM' (heure de lecture), jusqua: 'AAAA-MM-JJ', heures: { 'NOM|Prénom': [[jour, début, fin, minutes]] } }
+// PLANNING (rempli plus tard par le robot) : { lu: 'AAAA-MM-JJTHH:MM' (heure de lecture), jusqua: 'AAAA-MM-JJ', heures: { 'NOM|Prénom': [[jour, début, fin, minutes, poste]] },
+//   libres: [[jour, début, fin, poste]] (créneaux de la trame sans nom) }
 //   début / fin en minutes depuis minuit (fin > 1440 si après minuit), minutes = temps de travail ; début null = absence comptée.
 //   Jours passés : pointages réels. Jours à venir : planning.
 const HJ = ['di', 'lu', 'ma', 'me', 'je', 've', 'sa'];
@@ -727,6 +755,15 @@ function feries(an) {
   const paques = enIso(new Date(an, mois - 1, jour, 12));
   return ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'].map(x => an + '-' + x).concat([plus(paques, 1), plus(paques, 39), plus(paques, 50)]);
 }
+
+// Sur la trame, un trou d'1 h au plus est une pause ; au-delà c'est une coupure. Un trou de 30 min coupe le travail d'affilée.
+const PAUSE_MAX = 60;
+function fusion(l, tolerance) {
+  const blocs = [];
+  [...l].sort((a, b) => a[1] - b[1]).forEach(x => { const b = blocs[blocs.length - 1]; if (b && x[1] - b[1] <= tolerance) b[1] = Math.max(b[1], x[2]); else blocs.push([x[1], x[2]]); });
+  return blocs;
+}
+const aCoupure = l => fusion(l, PAUSE_MAX).length > 1;
 
 // f = [NOM, Prénom, date des 18 ans ('' si majeur), heures/mois, heures/semaine]
 const cle = f => f[0] + '|' + f[1];
@@ -802,20 +839,19 @@ function remplacementStrict(f, dispos, planning, jour, debut, fin, passe = -1, m
   const tous = duJour.concat([[jour, debut, fin, duree]]).sort((a, b) => a[1] - b[1]);
   const amplitude = Math.max(...tous.map(x => x[2])) - tous[0][1];
   if (amplitude > 720) return rouge(`Amplitude de ${duree_(amplitude)}, max 12h`);
-  // Coupures du jour : des créneaux qui se touchent comptent comme un seul bloc.
-  const blocs = [];
-  tous.forEach(x => { const b = blocs[blocs.length - 1]; if (b && x[1] <= b[1]) b[1] = Math.max(b[1], x[2]); else blocs.push([x[1], x[2]]); });
+  // Coupures du jour : des créneaux qui se touchent ou séparés d'une pause comptent comme un seul bloc.
+  const blocs = fusion(tous, PAUSE_MAX);
   if (blocs.length > 2) return rouge('Deux coupures dans la journée');
   if (blocs.length === 2) {
     if (blocs[1][0] - blocs[0][1] > 300) return rouge(`Coupure de ${duree_(blocs[1][0] - blocs[0][1])}, max 5h`);
     if (blocs.some(b => b[1] - b[0] < 120)) return rouge('Coupure : une partie de moins de 2 h');
     if (travailJour + duree <= 240) return rouge('4 h ou moins : sans coupure');
     const du = lundiDe(jour), jours = [...new Set(entre(travail, du, plus(du, 6)).map(x => x[0]))].filter(j => j !== jour);
-    const coupes = jours.filter(j => { const l = travail.filter(x => x[0] === j).sort((a, b) => a[1] - b[1]); return l.some((x, i) => i && x[1] > l[i - 1][2]); });
+    const coupes = jours.filter(j => aCoupure(travail.filter(x => x[0] === j)));
     if (coupes.length >= 4) return rouge('Déjà 4 coupures cette semaine');
   }
   // Pause : le bloc d'affilée qui contient le créneau cherché (collé ou non à son créneau de base).
-  const bloc = blocs.find(b => b[0] <= debut && b[1] >= fin);
+  const bloc = fusion(tous, 29).find(b => b[0] <= debut && b[1] >= fin);
   const max = mineur ? 240 : 300;
   if (bloc[1] - bloc[0] > max) {
     const autres = Object.entries(planning.heures).filter(([c]) => c !== cle(f)).flatMap(([, l]) => l.filter(x => x[0] === jour && x[1] !== null).map(x => [x[1], x[2]]));
@@ -901,6 +937,62 @@ function effectif(planning, jour) {
   return out;
 }
 
+// Contrôle du planning à venir : tout ce qui enfreint déjà une règle, avant que ça arrive.
+function controle(fiches, dispos, planning, aujourdhui) {
+  const out = [], d = Object.fromEntries(dispos.map(x => [x[0] + '|' + x[1], x[3]]));
+  const min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  for (const f of fiches) {
+    const travail = entrees(planning, f).filter(x => x[1] !== null);
+    for (const jour of [...new Set(travail.map(x => x[0]))].sort()) {
+      if (jour < aujourdhui) continue;
+      const l = travail.filter(x => x[0] === jour).sort((a, b) => a[1] - b[1]), mineur = mineurLe(f, jour), js = enDate(jour).getDay(), note = texte => out.push({ jour, f, texte });
+      const debut = l[0][1], fin = Math.max(...l.map(x => x[2])), total = somme(l), blocs = fusion(l, PAUSE_MAX), maxJour = mineur ? 420 : 600, maxSuite = mineur ? 240 : 300;
+      const creneaux = (d[cle(f)] || {})[HJ[js]];
+      if (!creneaux) note('prévu un jour d’indispo');
+      else if (!creneaux.includes('tout') && !l.every(x => creneaux.some(c => { const [a, b] = c.split('-').map(min); return x[1] >= a && x[2] <= b; })))
+        note('hors dispo (' + creneaux.map(c => c.split('-').map(x => hh(min(x))).join('–')).join(', ') + ')');
+      if (total > maxJour) note(`${duree_(total)} dans la journée, max ${duree_(maxJour)}`);
+      if (fin - debut > 720) note(`amplitude de ${duree_(fin - debut)}, max 12h`);
+      if (blocs.length > 2) note('deux coupures dans la journée');
+      if (blocs.length === 2 && blocs[1][0] - blocs[0][1] > 300) note(`coupure de ${duree_(blocs[1][0] - blocs[0][1])}, max 5h`);
+      fusion(l, 29).filter(b => b[1] - b[0] > maxSuite).forEach(b => note(`${duree_(b[1] - b[0])} d’affilée sans pause (${hh(b[0])}–${hh(b[1])})`));
+      if (mineur && debut < 360) note('mineur avant 6h');
+      if (mineur && fin > 1290) note(`mineur après 21h30 (fin ${hh(fin)})`);
+      if (mineur && feries(enDate(jour).getFullYear()).includes(jour)) note('mineur un jour férié');
+      const veille = travail.filter(x => x[0] === plus(jour, -1)).map(x => x[2]);
+      if (veille.length) {
+        const v = Math.max(...veille), repos = mineur ? (mineurLe(f, plus(jour, 730)) ? 840 : 720) : v > 1320 ? 720 : 660;
+        if (debut + 1440 - v < repos) note(`repos de ${duree_(debut + 1440 - v)}, il faut ${duree_(repos)}`);
+      }
+    }
+    for (let lun = lundiDe(aujourdhui); lun <= planning.jusqua; lun = plus(lun, 7)) {
+      const sem = entre(travail, lun, plus(lun, 6)), maxSem = mineurLe(f, lun) ? 2100 : 2880, jour = lun < aujourdhui ? aujourdhui : lun;
+      if (somme(sem) > maxSem) out.push({ jour, f, texte: `${duree_(somme(sem))} dans la semaine, max ${duree_(maxSem)}` });
+      const occupes = new Set(sem.map(x => x[0]));
+      if (plus(lun, 6) <= planning.jusqua && ![0, 1, 2, 3, 4, 5].some(i => !occupes.has(plus(lun, i)) && !occupes.has(plus(lun, i + 1))))
+        out.push({ jour, f, texte: 'pas 2 jours de repos d’affilée cette semaine' });
+    }
+  }
+  return out.sort((a, b) => a.jour.localeCompare(b.jour) || a.f[0].localeCompare(b.f[0], 'fr'));
+}
+
+// Pauses du jour : celles déjà dans la trame, et pour chaque travail d'affilée trop long une heure proposée, décalée pour
+// que tout le monde ne parte pas en même temps (une pause attribuée compte comme une absence pour les suivantes).
+function pausesDuJour(fiches, planning, jour) {
+  const gens = fiches.map(f => ({ f, l: entrees(planning, f).filter(x => x[0] === jour && x[1] !== null) })).filter(o => o.l.length);
+  const presence = new Map(gens.map(o => [cle(o.f), fusion(o.l, 0)])), prevues = [], donner = [];
+  gens.forEach(o => { const b = fusion(o.l, 0); b.slice(1).forEach((x, i) => { if (x[0] - b[i][1] <= PAUSE_MAX) prevues.push({ f: o.f, de: b[i][1], a: x[0] }); }); });
+  const trop = gens.flatMap(o => fusion(o.l, 29).filter(b => b[1] - b[0] > (mineurLe(o.f, jour) ? 240 : 300)).map(b => ({ f: o.f, b }))).sort((a, b) => a.b[0] - b.b[0]);
+  for (const { f, b } of trop) {
+    const autres = [...presence].filter(([c]) => c !== cle(f)).flatMap(([, l]) => l);
+    const t = pauseIdeale(autres, b[0], b[1], mineurLe(f, jour) ? 240 : 300);
+    donner.push({ f, t, de: b[0], a: b[1] });
+    if (t !== null) presence.set(cle(f), presence.get(cle(f)).flatMap(x => x[0] < t + 30 && x[1] > t ? [[x[0], t], [t + 30, x[1]]].filter(y => y[1] > y[0]) : [x]));
+  }
+  const ordre = (a, b) => (a.t ?? a.de) - (b.t ?? b.de);
+  return { prevues: prevues.sort(ordre), donner: donner.sort(ordre) };
+}
+
 /* ---------- Écrans ---------- */
 let rempl = null;
 function lecture(planning) {
@@ -944,15 +1036,22 @@ function suiviLissage(planning, r) {
   return avant;
 }
 let aCorriger = '';
-function ecranLissage(fiches, planning, aujourdhui) {
+function blocControle(fiches, dispos, planning, aujourdhui) {
+  if (!planning) return '';
+  const l = controle(fiches, dispos, planning, aujourdhui);
+  if (!l.length) return '<p class="lu">Contrôle du planning : rien à signaler</p>';
+  const jour = s => enDate(s).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  return `<details class="pz ctl"><summary>Contrôle du planning · ${l.length} point${l.length > 1 ? 's' : ''} à corriger</summary><ul>${l.map(x => `<li><b>${jour(x.jour)}</b> ${esc(x.f[1] + ' ' + x.f[0])} <small>${esc(x.texte)}</small></li>`).join('')}</ul></details>`;
+}
+function ecranLissage(fiches, planning, aujourdhui, dispos = []) {
   const semaines = planning ? semainesPlanifiees(planning, aujourdhui) : [];
-  if (!semaines.length) return lecture(planning) + ATTENTE + '<ul>' + tri(fiches).map(f => tuile('attente', f, `contrat ${nbc(f[4])} h/sem.`)).join('') + '</ul>';
+  if (!semaines.length) return lecture(planning) + (planning ? '<p class="mono">Aucune semaine à venir au planning.</p>' : ATTENTE) + blocControle(fiches, dispos, planning, aujourdhui) + '<ul>' + tri(fiches).map(f => tuile('attente', f, `contrat ${nbc(f[4])} h/sem.`)).join('') + '</ul>';
   const r = tri(fiches).map(f => ({ f, ...lissage(f, planning, semaines) })), prem = semaines[0], der = semaines[semaines.length - 1];
   const plage = semaines.length > 1 ? `S+${prem.k} à S+${der.k}` : `S+${prem.k}`;
   const avant = suiviLissage(planning, r), heures = (f, s) => somme(entre(entrees(planning, f), s.du, s.au));
   aCorriger = r.filter(x => x.mauvaises.length).map(x => `${x.f[0]} ${x.f[1]} (contrat ${nbc(x.f[4])} h) : `
     + x.mauvaises.map(m => `S+${m.k} du ${jourCourt(m.du)} ${signe(m.ecart)}`).join(', ')).join('\n');
-  return lecture(planning) + `<div class="choix">${carte('Semaines vérifiées', plage)}${carte('Du', jourCourt(prem.du) + ' au ' + jourCourt(der.au))}</div>`
+  return lecture(planning) + blocControle(fiches, dispos, planning, aujourdhui) + `<div class="choix">${carte('Semaines vérifiées', plage)}${carte('Du', jourCourt(prem.du) + ' au ' + jourCourt(der.au))}</div>`
     + legende([['vert', 'Tout est bon', compter(r, 'vert')], ['jaune', 'Semaines à revoir', compter(r, 'jaune')], ['rouge', 'Aucune semaine bonne', compter(r, 'rouge')]])
     + (aCorriger ? '<button type="button" class="copier">Copier la liste à corriger</button>' : '')
     + '<ul>' + r.map(x => {
@@ -971,6 +1070,46 @@ function brancherLissage(racine) {
 
 // Ordre demandé par Théo : bleus, verts, oranges, puis rouges. À couleur égale, ceux qui travaillent déjà ce jour-là d'abord.
 const RANG = { bleu: 0, vert: 1, attente: 2, jaune: 3, present: 4, rouge: 5 };
+const POSTES = [['cuisine', 'cui'], ['comptoir', 'cpt'], ['huile', 'hui'], ['swing', 'swg'], ['pr', 'pre'], ['close', 'clo'], ['open', 'ope'], ['lobby', 'ope']];
+const teinte = poste => (POSTES.find(([n]) => (poste || '').toLowerCase().startsWith(n)) || ['', 'aut'])[1];
+const SOIR = 960; // 16h : la trame compte à part le midi et le soir.
+let trameJour = '';
+function contenuTrame(fiches, planning) {
+  const gens = fiches.map(f => ({ nom: f[1] + ' ' + f[0], cle: cle(f), l: entrees(planning, f).filter(x => x[0] === trameJour && x[1] !== null).map(x => [x[1], x[2], x[4] || '']) })).filter(o => o.l.length)
+    .concat((planning.libres || []).filter(x => x[0] === trameJour).map(x => ({ nom: 'Non attribué', libre: true, l: [[x[1], x[2], x[3] || '']] })));
+  if (!gens.length) return '<p class="mono">Aucune trame lue pour ce jour.</p>';
+  gens.forEach(o => { o.l.sort((a, b) => a[0] - b[0]); o.d = o.l[0][0]; o.f = Math.max(...o.l.map(x => x[1])); });
+  gens.sort((a, b) => a.d - b.d || a.f - b.f);
+  const de = Math.floor(Math.min(...gens.map(o => o.d)) / 60) * 60, a = Math.ceil(Math.max(...gens.map(o => o.f)) / 60) * 60, larg = a - de;
+  const pc = m => (m - de) / larg * 100, dans = (x, p, q) => Math.max(0, Math.min(x[1], q) - Math.max(x[0], p));
+  const heures = Array.from({ length: larg / 60 }, (x, i) => de + i * 60), dec = m => (m / 60).toFixed(2).replace('.', ',');
+  const pauses = pausesDuJour(fiches, planning, trameJour);
+  const rang = o => {
+    const midi = o.l.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.l.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
+    const barres = o.l.map(x => `<i class="${teinte(x[2])}" style="left:${pc(x[0])}%;width:${(x[1] - x[0]) / larg * 100}%"><b>${esc(x[2])}</b><span><u>${hh(x[0])}</u><u>${hh(x[1])}</u></span></i>`).join('');
+    const marques = pauses.donner.filter(p => p.t !== null && cle(p.f) === o.cle).map(p => `<em style="left:${pc(p.t)}%;width:${30 / larg * 100}%" title="Pause à ${hh(p.t)}"></em>`).join('');
+    return `<div class="rg${o.libre ? ' libre' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${hh(o.d)}–${hh(o.f)}</small></div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}</div><div class="n">${dec(soir)}</div></div>`;
+  };
+  const totaux = heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${dec(gens.reduce((t, o) => t + o.l.reduce((u, x) => u + dans(x, h, h + 60), 0), 0))}</span>`).join('');
+  const nom = f => esc(f[1] + ' ' + f[0]);
+  const bloc = (titre, l) => !l.length ? '' : `<div class="pz"><small>${titre} · ${l.length}</small><ul>${l.join('')}</ul></div>`;
+  return `<div class="tr"><div class="grille" style="--col:${larg / 60}">`
+    + `<div class="rg tete"><div class="qui"></div><div class="n">Midi</div><div class="axe">${heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${String(Math.floor(h / 60) % 24).padStart(2, '0')}</span>`).join('')}</div><div class="n">Soir</div></div>`
+    + `<div class="rg tete"><div class="qui"><b>Heures</b></div><div class="n"></div><div class="axe">${totaux}</div><div class="n"></div></div>`
+    + gens.map(rang).join('') + '</div></div>'
+    + bloc('Pauses à donner', pauses.donner.map(p => `<li><b>${p.t === null ? '?' : hh(p.t)}</b> ${nom(p.f)} <small>${p.t === null ? 'à placer à la main' : `${hh(p.de)}–${hh(p.a)} d’affilée`}</small></li>`))
+    + bloc('Pauses déjà dans la trame', pauses.prevues.map(p => `<li><b>${hh(p.de)}</b> ${nom(p.f)} <small>jusqu’à ${hh(p.a)}</small></li>`));
+}
+function ecranTrame(fiches, planning, aujourdhui) {
+  if (!trameJour) trameJour = aujourdhui;
+  return lecture(planning) + `<div class="choix"><label><small>Jour</small><input type="date" id="t-jour" value="${trameJour}"></label></div>`
+    + `<div class="res">${planning ? contenuTrame(fiches, planning) : '<p class="mono">Planning pas encore lu : la trame arrivera avec le robot.</p>'}</div>`;
+}
+function brancherTrame(racine, fiches, planning) {
+  const c = racine.querySelector('#t-jour');
+  if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning); };
+}
+
 function resultatRemplacement(fiches, dispos, planning) {
   const min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   if (!rempl.jour || !rempl.debut || !rempl.fin) return '<p class="mono">Choisis un jour, un début et une fin.</p>';
@@ -1100,7 +1239,7 @@ function polesOrdonnes() { const l = POLES.slice(); if (ordrePoles) l.sort((a, b
 
 function ecranPartie(id) {
   const auj = enIso(new Date());
-  return id === 'a' ? ecranAtterrissage(FICHES, PLANNING, auj) : id === 'l' ? ecranLissage(FICHES, PLANNING, auj) : ecranRemplacement(FICHES, DISPOS, PLANNING, auj);
+  return id === 'a' ? ecranAtterrissage(FICHES, PLANNING, auj) : id === 'l' ? ecranLissage(FICHES, PLANNING, auj, DISPOS) : id === 't' ? ecranTrame(FICHES, PLANNING, auj) : ecranRemplacement(FICHES, DISPOS, PLANNING, auj);
 }
 
 function renderApp() {
@@ -1145,6 +1284,7 @@ function renderApp() {
   const q = s => root.querySelectorAll(s);
   if (pole.id === 'r') brancherRemplacement(root, FICHES, DISPOS, PLANNING);
   if (pole.id === 'l') brancherLissage(root);
+  if (pole.id === 't') brancherTrame(root, FICHES, PLANNING);
   q('[data-tab]').forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
   q('[data-aller]').forEach(b => b.onclick = () => { location.hash = b.dataset.aller; });
   q('[data-resto-c]').forEach(b => b.onclick = () => { resto = b.dataset.restoC; sauver('resto', resto); renderApp(); });
