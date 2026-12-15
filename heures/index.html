@@ -676,6 +676,14 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex li .l strong.d{font-size:17px;white-space:nowrap;margin:0}
 .ex li.bleu small,.ex .leg span.bleu{color:var(--fg)}
 .ex li small.note{margin-top:8px;padding-top:6px;border-top:1px solid color-mix(in oklab,var(--c) 55%,transparent);font-weight:600}
+.ex p.lu{margin:0;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+.ex p.lu.vieux{color:oklch(.77 .17 62)}
+.ex p.alerte{margin:0;border:1.5px solid oklch(.77 .17 62);border-radius:14px;padding:10px 14px;font-weight:600}
+.ex .copier{justify-self:start;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:8px 16px;color:var(--fg);font:inherit;cursor:pointer}
+.ex details{margin-top:8px;font-size:12.5px}
+.ex summary{cursor:pointer;color:var(--muted)}
+.ex ul ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
+.ex ul ol li{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
 </style>
 </head><body>
 <div id="root"></div>
@@ -688,7 +696,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 </aside>
 <script>
 // Calculs et écrans Atterrissage, Lissage, Remplacement. Aucune donnée ici : tout vient du serveur.
-// PLANNING (rempli plus tard par le robot) : { jusqua: 'AAAA-MM-JJ', heures: { 'NOM|Prénom': [[jour, début, fin, minutes]] } }
+// PLANNING (rempli plus tard par le robot) : { lu: 'AAAA-MM-JJTHH:MM' (heure de lecture), jusqua: 'AAAA-MM-JJ', heures: { 'NOM|Prénom': [[jour, début, fin, minutes]] } }
 //   début / fin en minutes depuis minuit (fin > 1440 si après minuit), minutes = temps de travail ; début null = absence comptée.
 //   Jours passés : pointages réels. Jours à venir : planning.
 const HJ = ['di', 'lu', 'ma', 'me', 'je', 've', 'sa'];
@@ -736,7 +744,7 @@ function semainesPlanifiees(planning, aujourdhui) {
   return out;
 }
 function lissage(f, planning, semaines) {
-  const mauvaises = semaines.map(s => ({ k: s.k, ecart: somme(entre(entrees(planning, f), s.du, s.au)) - Math.round(f[4] * 60) })).filter(x => x.ecart);
+  const mauvaises = semaines.map(s => ({ k: s.k, du: s.du, ecart: somme(entre(entrees(planning, f), s.du, s.au)) - Math.round(f[4] * 60) })).filter(x => x.ecart);
   return { mauvaises, couleur: !mauvaises.length ? 'vert' : mauvaises.length === semaines.length ? 'rouge' : 'jaune' };
 }
 
@@ -756,7 +764,7 @@ function pauseIdeale(autres, a, b, max) {
   return mieux && mieux.t;
 }
 
-function remplacement(f, dispos, planning, jour, debut, fin) {
+function remplacementStrict(f, dispos, planning, jour, debut, fin) {
   if (fin <= debut) fin += 1440;
   const duree = fin - debut, mineur = mineurLe(f, jour), js = enDate(jour).getDay(), rouge = raison => ({ couleur: 'rouge', raison });
   const lu = planning && jour <= planning.jusqua, tout = entrees(planning, f), travail = tout.filter(x => x[1] !== null);
@@ -821,10 +829,40 @@ function remplacement(f, dispos, planning, jour, debut, fin) {
   return { couleur: depasse ? 'jaune' : pause ? 'bleu' : 'vert', raison: '', pause };
 }
 
+// Rouge rattrapable (Théo : « les rouges rattrapables sont des bleus ») : il suffit de raccourcir d'1 h au plus, d'abord
+// son horaire du jour (le créneau cherché reste entier), sinon le créneau cherché. La raison du refus reste affichée.
+function remplacement(f, dispos, planning, jour, debut, fin) {
+  if (fin <= debut) fin += 1440;
+  const strict = remplacementStrict(f, dispos, planning, jour, debut, fin);
+  if (strict.couleur !== 'rouge') return strict;
+  const lu = planning && jour <= planning.jusqua, duJour = lu ? entrees(planning, f).filter(x => x[0] === jour && x[1] !== null) : [];
+  const apres = duJour.filter(x => x[1] >= fin).sort((a, b) => b[2] - a[2])[0], avant = duJour.filter(x => x[2] <= debut).sort((a, b) => a[1] - b[1])[0];
+  const avec = (ancien, nouveau) => ({ ...planning, heures: { ...planning.heures, [cle(f)]: entrees(planning, f).map(x => x === ancien ? nouveau : x) } });
+  for (let k = 15; k <= 60; k += 15) {
+    const essais = [];
+    if (apres && apres[2] - apres[1] - k >= 120) essais.push([avec(apres, [jour, apres[1], apres[2] - k, apres[3] - k]), debut, fin, `s’il finit à ${hh(apres[2] - k)} au lieu de ${hh(apres[2])}`]);
+    if (avant && avant[2] - avant[1] - k >= 120) essais.push([avec(avant, [jour, avant[1] + k, avant[2], avant[3] - k]), debut, fin, `s’il commence à ${hh(avant[1] + k)} au lieu de ${hh(avant[1])}`]);
+    if (fin - debut - k >= 60) essais.push([planning, debut, fin - k, `si fin à ${hh(fin - k)} au lieu de ${hh(fin)}`], [planning, debut + k, fin, `si début à ${hh(debut + k)} au lieu de ${hh(debut)}`]);
+    for (const [p, d, a, texte] of essais) {
+      const r = remplacementStrict(f, dispos, p, jour, d, a);
+      if (r.couleur === 'rouge' || r.couleur === 'present') continue;
+      return { couleur: r.couleur === 'vert' ? 'bleu' : r.couleur, raison: strict.raison, ajuste: 'Possible ' + texte, pause: r.pause };
+    }
+  }
+  return strict;
+}
+
 /* ---------- Écrans ---------- */
 let rempl = null;
+function lecture(planning) {
+  if (!planning) return '';
+  const l = planning.lu && new Date(planning.lu);
+  if (!l) return '<p class="lu vieux">Date de lecture du planning inconnue</p>';
+  const quand = l.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ' + hh(l.getHours() * 60 + l.getMinutes());
+  return Date.now() - l > 86400000 ? `<p class="lu vieux">Planning lu le ${quand} : données de plus de 24 h</p>` : `<p class="lu">Planning lu le ${quand}</p>`;
+}
 const tri = l => [...l].sort((a, b) => a[0].localeCompare(b[0], 'fr') || a[1].localeCompare(b[1], 'fr'));
-const tuile = (couleur, f, sous, droite, gros, note) => `<li class="${couleur}"><div class="l"><div><b>${esc(f[0])}</b> ${esc(f[1])}${gros ? `<strong>${esc(gros)}</strong>` : ''}${sous ? `<small>${esc(sous)}</small>` : ''}${note ? `<small class="note">${esc(note)}</small>` : ''}</div>${droite ? `<strong class="d">${esc(droite)}</strong>` : ''}</div></li>`;
+const tuile = (couleur, f, sous, droite, gros, notes, html) => `<li class="${couleur}"><div class="l"><div><b>${esc(f[0])}</b> ${esc(f[1])}${gros ? `<strong>${esc(gros)}</strong>` : ''}${sous ? `<small>${esc(sous)}</small>` : ''}${(notes || []).filter(Boolean).map(n => `<small class="note">${esc(n)}</small>`).join('')}${html || ''}</div>${droite ? `<strong class="d">${esc(droite)}</strong>` : ''}</div></li>`;
 const legende = l => `<div class="leg">${l.map(([c, t, n]) => `<span class="${c}">${t} · ${n}</span>`).join('')}</div>`;
 const compter = (l, c) => l.filter(x => x.couleur === c).length;
 const carte = (titre, valeur) => `<div><small>${titre}</small><b>${valeur}</b></div>`;
@@ -833,40 +871,73 @@ const jourCourt = s => enDate(s).toLocaleDateString('fr-FR', { day: 'numeric', m
 
 function ecranAtterrissage(fiches, planning, aujourdhui) {
   const mois = aujourdhui.slice(0, 7), nom = enDate(aujourdhui).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-  const r = tri(fiches).map(f => ({ f, ...(planning ? atterrissage(f, planning, mois) : { couleur: 'attente' }) }));
-  return `<div class="choix">${carte('Mois', nom)}${carte('Projection', 'Fin de mois')}</div>`
-    + (planning ? legende([['vert', 'À ± 1 h', compter(r, 'vert')], ['jaune', 'De 1 à 5 h d’écart', compter(r, 'jaune')], ['rouge', 'Plus de 5 h d’écart', compter(r, 'rouge')]]) : ATTENTE)
-    + '<ul>' + r.map(x => planning ? tuile(x.couleur, x.f, `${nbh(x.prevu)} prévues sur ${nbc(x.f[3])} h`, '', x.ecart ? signe(x.ecart) : 'Pile') : tuile('attente', x.f, `contrat ${nbc(x.f[3])} h/mois`)).join('') + '</ul>';
+  if (!planning) return `<div class="choix">${carte('Mois', nom)}${carte('Projection', 'Fin de mois')}</div>` + ATTENTE
+    + '<ul>' + tri(fiches).map(f => tuile('attente', f, `contrat ${nbc(f[3])} h/mois`)).join('') + '</ul>';
+  // Les plus gros écarts en premier.
+  const r = tri(fiches).map(f => ({ f, ...atterrissage(f, planning, mois) })).sort((a, b) => Math.abs(b.ecart) - Math.abs(a.ecart));
+  const jour = enDate(aujourdhui).getDate(), [a, m] = mois.split('-').map(Number), semaines = Math.ceil((new Date(a, m, 0).getDate() - jour + 1) / 7);
+  const hors = r.filter(x => x.couleur !== 'vert').length, n = hors + (hors > 1 ? ' équipiers' : ' équipier');
+  const alerte = !hors ? '' : jour <= 20 ? `<p class="alerte">${n} à corriger avant le 20${jour === 20 ? ' : c’est aujourd’hui' : ` (dans ${20 - jour} j)`}</p>`
+    : `<p class="alerte">Le 20 est passé : ${n} encore hors contrat</p>`;
+  return lecture(planning) + alerte
+    + `<div class="choix">${carte('Mois', nom)}${carte('Il reste', semaines + (semaines > 1 ? ' semaines' : ' semaine'))}</div>`
+    + legende([['vert', 'À ± 1 h', compter(r, 'vert')], ['jaune', 'De 1 à 5 h d’écart', compter(r, 'jaune')], ['rouge', 'Plus de 5 h d’écart', compter(r, 'rouge')]])
+    + '<ul>' + r.map(x => tuile(x.couleur, x.f, `${nbh(x.prevu)} prévues sur ${nbc(x.f[3])} h`, '', !x.ecart ? 'Pile' : (x.ecart < 0 ? 'À ajouter : ' : 'À retirer : ') + duree_(Math.abs(x.ecart)))).join('') + '</ul>';
 }
 
+// Suivi : à chaque nouvelle lecture du planning, on compare avec les semaines fausses de la lecture d'avant (sur cet appareil).
+function suiviLissage(planning, r) {
+  const stamp = planning.lu || planning.jusqua, mauvais = Object.fromEntries(r.filter(x => x.mauvaises.length).map(x => [cle(x.f), x.mauvaises.map(m => m.du)]));
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('heures-lissage')); } catch (e) {}
+  const avant = !s ? {} : s.stamp === stamp ? s.avant : s.mauvais;
+  try { localStorage.setItem('heures-lissage', JSON.stringify({ stamp, mauvais, avant })); } catch (e) {}
+  return avant;
+}
+let aCorriger = '';
 function ecranLissage(fiches, planning, aujourdhui) {
   const semaines = planning ? semainesPlanifiees(planning, aujourdhui) : [];
-  if (!semaines.length) return ATTENTE + '<ul>' + tri(fiches).map(f => tuile('attente', f, `contrat ${nbc(f[4])} h/sem.`)).join('') + '</ul>';
+  if (!semaines.length) return lecture(planning) + ATTENTE + '<ul>' + tri(fiches).map(f => tuile('attente', f, `contrat ${nbc(f[4])} h/sem.`)).join('') + '</ul>';
   const r = tri(fiches).map(f => ({ f, ...lissage(f, planning, semaines) })), prem = semaines[0], der = semaines[semaines.length - 1];
   const plage = semaines.length > 1 ? `S+${prem.k} à S+${der.k}` : `S+${prem.k}`;
-  return `<div class="choix">${carte('Semaines vérifiées', plage)}${carte('Du', jourCourt(prem.du) + ' au ' + jourCourt(der.au))}</div>`
+  const avant = suiviLissage(planning, r), heures = (f, s) => somme(entre(entrees(planning, f), s.du, s.au));
+  aCorriger = r.filter(x => x.mauvaises.length).map(x => `${x.f[0]} ${x.f[1]} (contrat ${nbc(x.f[4])} h) : `
+    + x.mauvaises.map(m => `S+${m.k} du ${jourCourt(m.du)} ${signe(m.ecart)}`).join(', ')).join('\n');
+  return lecture(planning) + `<div class="choix">${carte('Semaines vérifiées', plage)}${carte('Du', jourCourt(prem.du) + ' au ' + jourCourt(der.au))}</div>`
     + legende([['vert', 'Tout est bon', compter(r, 'vert')], ['jaune', 'Semaines à revoir', compter(r, 'jaune')], ['rouge', 'Aucune semaine bonne', compter(r, 'rouge')]])
+    + (aCorriger ? '<button type="button" class="copier">Copier la liste à corriger</button>' : '')
     + '<ul>' + r.map(x => {
       const toutes = x.couleur === 'rouge' && x.mauvaises.length > 1;
       const detail = `contrat ${nbc(x.f[4])} h/sem.` + (x.mauvaises.length && !toutes ? ' · ' + x.mauvaises.map(m => signe(m.ecart)).join(' · ') : '');
-      return tuile(x.couleur, x.f, detail, toutes ? plage : x.mauvaises.map(m => 'S+' + m.k).join(' '));
+      const suivis = (avant[cle(x.f)] || []).filter(du => semaines.some(s => s.du === du));
+      const note = !suivis.length ? '' : suivis.some(du => x.mauvaises.some(m => m.du === du)) ? 'Toujours pas corrigé' : 'Corrigé depuis la dernière lecture';
+      const lignes = semaines.map(s => `<li>S+${s.k} · ${jourCourt(s.du)} : ${duree_(heures(x.f, s))}${x.mauvaises.some(m => m.du === s.du) ? ' ✗' : ' ✓'}</li>`).join('');
+      return tuile(x.couleur, x.f, detail, toutes ? plage : x.mauvaises.map(m => 'S+' + m.k).join(' '), '', [note], `<details><summary>Détail</summary><ol>${lignes}</ol></details>`);
     }).join('') + '</ul>';
 }
+function brancherLissage(racine) {
+  const b = racine.querySelector('.copier');
+  if (b) b.onclick = () => navigator.clipboard.writeText(aCorriger).then(() => { b.textContent = 'Liste copiée'; }, () => { b.textContent = 'Copie impossible'; });
+}
 
+// Ordre demandé par Théo : bleus, verts, oranges, puis rouges. À couleur égale, ceux qui travaillent déjà ce jour-là d'abord.
+const RANG = { bleu: 0, vert: 1, attente: 2, jaune: 3, present: 4, rouge: 5 };
 function resultatRemplacement(fiches, dispos, planning) {
   const min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   if (!rempl.jour || !rempl.debut || !rempl.fin) return '<p class="mono">Choisis un jour, un début et une fin.</p>';
   const d = Object.fromEntries(dispos.map(x => [x[0] + '|' + x[1], x[3]]));
-  const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin)) }));
   const lu = planning && rempl.jour <= planning.jusqua;
-  return legende((lu ? [['vert', 'Peut venir', compter(r, 'vert')], ['bleu', 'Peut venir, pause 30 min à donner', compter(r, 'bleu')], ['jaune', 'Peut venir, après les verts', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
+  const present = f => entrees(planning, f).some(x => x[0] === rempl.jour && x[1] !== null) ? 0 : 1;
+  const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin)) }))
+    .sort((a, b) => RANG[a.couleur] - RANG[b.couleur] || present(a.f) - present(b.f));
+  return legende((lu ? [['bleu', 'Pause ou horaire à ajuster', compter(r, 'bleu')], ['vert', 'Peut venir', compter(r, 'vert')], ['jaune', 'Peut venir, après les verts', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
     .concat([['rouge', 'Impossible', compter(r, 'rouge')]], lu ? [['present', 'Déjà présent', compter(r, 'present')]] : []))
-    + '<ul>' + r.map(x => tuile(x.couleur, x.f, x.raison, '', '', x.pause)).join('') + '</ul>';
+    + '<ul>' + r.map(x => tuile(x.couleur, x.f, x.raison, '', '', [x.ajuste, x.pause])).join('') + '</ul>';
 }
 function ecranRemplacement(fiches, dispos, planning, aujourdhui) {
   if (!rempl) rempl = { jour: aujourdhui, debut: '12:00', fin: '15:00' };
   const champ = (id, titre, type) => `<label><small>${titre}</small><input type="${type}" id="r-${id}" value="${rempl[id]}"${type === 'time' ? ' step="900"' : ''}></label>`;
-  return `<div class="choix">${champ('jour', 'Jour', 'date')}${champ('debut', 'Début', 'time')}${champ('fin', 'Fin', 'time')}</div>`
+  return lecture(planning) + `<div class="choix">${champ('jour', 'Jour', 'date')}${champ('debut', 'Début', 'time')}${champ('fin', 'Fin', 'time')}</div>`
     + (planning ? '' : '<p class="mono">Planning pas encore lu : seuls les refus certains (dispos, âge, durée) sont en rouge.</p>')
     + `<div class="res">${resultatRemplacement(fiches, dispos, planning)}</div>`;
 }
@@ -1013,6 +1084,7 @@ function renderApp() {
   </div>`;
   const q = s => root.querySelectorAll(s);
   if (pole.id === 'r') brancherRemplacement(root, FICHES, DISPOS, PLANNING);
+  if (pole.id === 'l') brancherLissage(root);
   q('[data-tab]').forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
   q('[data-aller]').forEach(b => b.onclick = () => { location.hash = b.dataset.aller; });
   q('[data-resto-c]').forEach(b => b.onclick = () => { resto = b.dataset.restoC; sauver('resto', resto); renderApp(); });
