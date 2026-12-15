@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Heures équipier K2I</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06080c">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
@@ -690,14 +690,16 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 :root[data-theme="light"] .ex .choix select{color-scheme:light}
 .ex .trous{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;gap:8px;min-width:0}
 .ex .trous>small{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.ex .trous>div{display:flex;gap:4px;overflow-x:auto}
-.ex .trous span{flex:1 0 34px;display:grid;grid-template-rows:auto 44px auto;gap:3px;justify-items:center;font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.ex .trous>div{display:flex;gap:4px}
+.ex .trous span{flex:1 1 0;min-width:0;display:grid;grid-template-rows:auto 44px auto;gap:3px;justify-items:center;font-family:var(--font-mono);font-size:11px;color:var(--muted)}
 .ex .trous b{color:var(--fg);font-size:13px}
 .ex .trous i{display:block;align-self:end;justify-self:stretch;min-height:0;height:var(--barre);border-radius:5px;background:color-mix(in oklab,var(--fg) 22%,var(--panel))}
 .ex .trous .creux i{background:oklch(.77 .17 62)}.ex .trous .creux b{color:oklch(.77 .17 62)}
 /* Trame du jour : une ligne par personne, comme la trame imprimée, au style de l'appli. */
-.ex .tr{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
-.ex .grille{min-width:920px}
+.ex .tr{overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.ex .grille{min-width:920px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.ex .grille.etroit{min-width:0}
+.ex .grille.etroit .rg{grid-template-columns:132px 36px minmax(0,1fr) 36px}
 .ex .rg{display:grid;grid-template-columns:168px 46px minmax(0,1fr) 46px;align-items:stretch;border-top:1px solid var(--line)}
 .ex .rg:first-child{border-top:0}
 .ex .rg .qui{position:sticky;left:0;z-index:2;background:var(--panel);padding:6px 10px;display:grid;align-content:center;font-size:12.5px}
@@ -733,6 +735,8 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex .rg .qui button.abs{justify-self:end}.ex .rg .qui .abq{grid-column:1/-1;font-size:11px}.ex .rg .qui .abq button.abs{margin-left:4px}
 .ex .rg.parti .piste i,.ex .piste i.vide{opacity:.28;filter:grayscale(1)}
 .ex .abq{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px}.ex .rg .qui .abq button.abs{margin:0}
+@media (max-width:620px){.ex .trous{padding:10px 8px}.ex .trous>div{gap:2px}.ex .trous span{font-size:8px}.ex .trous b{font-size:11px}}
+.ex .grille.etroit .axe span{font-size:9px;padding:6px 1px;letter-spacing:-.02em}
 </style>
 </head><body>
 <div id="root"></div>
@@ -1048,6 +1052,7 @@ let rempl = null;
 function lecture(planning) {
   if (!planning) return '';
   const l = planning.lu && new Date(planning.lu);
+  if (planning.test) return '<p class="lu vieux">Planning de TEST : horaires inventés</p>';
   if (!l) return '<p class="lu vieux">Date de lecture du planning inconnue</p>';
   const quand = l.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ' + hh(l.getHours() * 60 + l.getMinutes());
   return Date.now() - l > 86400000 ? `<p class="lu vieux">Planning lu le ${quand} : données de plus de 24 h</p>` : `<p class="lu">Planning lu le ${quand}</p>`;
@@ -1128,6 +1133,10 @@ let trameJour = '', horloge = 0;
 function placerTrait(racine) {
   const g = racine.querySelector('.grille');
   if (!g) return;
+  // Écran étroit : la trame garde sa forme et se réduit à la largeur disponible (aucun glissement).
+  const w = g.parentElement.clientWidth, etroit = w < 920;
+  g.style.width = etroit ? '660px' : ''; g.style.zoom = etroit ? w / 660 : '';
+  g.classList.toggle('etroit', etroit);
   const d = new Date(), pc = (d.getHours() * 60 + d.getMinutes() - g.dataset.de) / g.dataset.larg * 100, vu = enIso(d) === trameJour && pc >= 0 && pc <= 100;
   g.querySelectorAll('s.mtn').forEach(x => { x.hidden = !vu; x.style.left = pc + '%'; });
 }
@@ -1177,6 +1186,7 @@ function brancherTrame(racine, fiches, planning, sup) {
   };
   if (c && planning) c.onchange = () => { trameJour = c.value; racine.querySelector('.res').innerHTML = contenuTrame(fiches, planning, sup); placerTrait(racine); };
   placerTrait(racine);
+  window.onresize = () => placerTrait(racine);
   clearInterval(horloge);
   horloge = setInterval(() => placerTrait(racine), 60000);
 }
@@ -1351,10 +1361,9 @@ function renderApp() {
       <div class="who"><span class="mono">Connecté</span><strong>${esc(profil.nom)}</strong></div>
       <div class="rail" role="group" aria-label="Fréquences">${rail}</div>
       <div class="pps">${nav}</div>
-      <div class="footwrap"><button class="out" id="out">Changer de code</button><div class="foot"><button class="themebtn" id="reubtn">Mode réunion</button><button class="themebtn" id="themebtn">${THEMES[theme]}</button><button class="themebtn" id="notifbtn">${notifLabel()}</button>${window === window.parent ? '<button class="themebtn" id="printbtn">Version imprimable</button>' : ''}</div></div>
+      <div class="footwrap"><div class="foot"><button class="themebtn" id="themebtn">${THEMES[theme]}</button><button class="themebtn" id="notifbtn">${notifLabel()}</button></div></div>
     </div></nav>
     <main class="main${anim ? ' enter' : ''}">
-      <div class="reubar"><b>K2I</b><span class="mono" id="clock"></span><div class="prog"><i></i></div><button class="hbtn" id="reuquit">Quitter</button></div>
       <header class="head">
         <div><span class="mono">${pole.nom} · ${esc(RESTOS[resto])}</span><h2 class="${anim ? 'typed' : ''}" aria-label="${esc(o.nom)}">${anim ? lettres(o.nom, 28) : esc(o.nom)}</h2></div>
         <div class="hright">
@@ -1390,12 +1399,8 @@ function renderApp() {
   });
   const ro = document.getElementById('resetordre'); if (ro) ro.onclick = () => { delete ordres[cur]; sauver('ordre', ordres); renderApp(); };
   document.getElementById('themebtn').onclick = () => { theme = theme === 'auto' ? 'light' : theme === 'light' ? 'dark' : 'auto'; try { localStorage.setItem('heures-theme', JSON.stringify(theme)); } catch (e) {}; appliquerTheme(); renderApp(); };
-  const pb = document.getElementById('printbtn'); if (pb) pb.onclick = () => window.print();
-  document.getElementById('reubtn').onclick = lancerReunion;
-  document.getElementById('out').onclick = sortirAnime;
   document.getElementById('codebtn').onclick = ouvrirMonCode;
   const rg = document.getElementById('regbtn'); if (rg) rg.onclick = ouvrirReglages;
-  document.getElementById('reuquit').onclick = quitterReunion;
   document.getElementById('notifbtn').onclick = activerNotifs;
   if (reunion) majHorloge();
   majBadgeApp();
