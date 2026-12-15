@@ -788,13 +788,14 @@ const mineurLe = (f, jour) => !!f[2] && jour < f[2];
 const somme = l => l.reduce((s, x) => s + x[3], 0);
 const entre = (l, du, au) => l.filter(x => x[0] >= du && x[0] <= au);
 
-// Atterrissage : heures faites + prévues du mois ; au-delà du dernier jour planifié, on compte le contrat au prorata.
+// Atterrissage : seul le trop est à corriger. En dessous du contrat, ce sont des absences (lissage fait) : on ne rajoute rien.
+// Heures faites + prévues du mois ; au-delà du dernier jour planifié, on compte le contrat au prorata.
 function atterrissage(f, planning, mois) {
   const [a, m] = mois.split('-').map(Number), nbj = new Date(a, m, 0).getDate(), du = mois + '-01', au = mois + '-' + String(nbj).padStart(2, '0');
   const couvert = planning.jusqua < du ? 0 : planning.jusqua >= au ? nbj : enDate(planning.jusqua).getDate();
   const contrat = f[3] * 60, prevu = somme(entre(entrees(planning, f), du, au)) + Math.round(contrat * (nbj - couvert) / nbj);
   const ecart = Math.round(prevu - contrat);
-  return { prevu, ecart, couleur: Math.abs(ecart) <= 60 ? 'vert' : Math.abs(ecart) <= 300 ? 'jaune' : 'rouge' };
+  return { prevu, ecart, couleur: ecart <= 60 ? 'vert' : ecart <= 300 ? 'jaune' : 'rouge' };
 }
 
 // Lissage : toutes les semaines à venir qui ont des heures au planning (S+1 = semaine prochaine). Juste, sans tolérance.
@@ -1080,15 +1081,15 @@ function ecranAtterrissage(fiches, planning, aujourdhui) {
   if (!planning) return `<div class="choix">${carte('Mois', nom)}${carte('Projection', 'Fin de mois')}</div>` + ATTENTE
     + '<ul>' + tri(fiches).map(f => tuile('attente', f, `contrat ${nbc(f[3])} h/mois`)).join('') + '</ul>';
   // Les plus gros écarts en premier.
-  const r = tri(fiches).map(f => ({ f, ...atterrissage(f, planning, mois) })).sort((a, b) => Math.abs(b.ecart) - Math.abs(a.ecart));
+  const r = tri(fiches).map(f => ({ f, ...atterrissage(f, planning, mois) })).sort((a, b) => Math.max(b.ecart, 0) - Math.max(a.ecart, 0));
   const jour = enDate(aujourdhui).getDate(), [a, m] = mois.split('-').map(Number), semaines = Math.ceil((new Date(a, m, 0).getDate() - jour + 1) / 7);
   const hors = r.filter(x => x.couleur !== 'vert').length, n = hors + (hors > 1 ? ' équipiers' : ' équipier');
   const alerte = !hors ? '' : jour <= 20 ? `<p class="alerte">${n} à corriger avant le 20${jour === 20 ? ' : c’est aujourd’hui' : ` (dans ${20 - jour} j)`}</p>`
-    : `<p class="alerte">Le 20 est passé : ${n} encore hors contrat</p>`;
+    : `<p class="alerte">Le 20 est passé : ${n} encore au-dessus du contrat</p>`;
   return lecture(planning) + alerte
     + `<div class="choix">${carte('Mois', nom)}${carte('Il reste', semaines + (semaines > 1 ? ' semaines' : ' semaine'))}</div>`
-    + legende([['vert', 'À ± 1 h', compter(r, 'vert')], ['jaune', 'De 1 à 5 h d’écart', compter(r, 'jaune')], ['rouge', 'Plus de 5 h d’écart', compter(r, 'rouge')]])
-    + '<ul>' + r.map(x => tuile(x.couleur, x.f, `${nbh(x.prevu)} prévues sur ${nbc(x.f[3])} h`, '', !x.ecart ? 'Pile' : (x.ecart < 0 ? 'À ajouter : ' : 'À retirer : ') + duree_(Math.abs(x.ecart)))).join('') + '</ul>';
+    + legende([['vert', 'Rien à corriger', compter(r, 'vert')], ['jaune', '1 à 5 h en trop', compter(r, 'jaune')], ['rouge', 'Plus de 5 h en trop', compter(r, 'rouge')]])
+    + '<ul>' + r.map(x => tuile(x.couleur, x.f, `${nbh(x.prevu)} prévues sur ${nbc(x.f[3])} h`, '', x.ecart > 0 ? 'À retirer : ' + duree_(x.ecart) : '')).join('') + '</ul>';
 }
 
 // Suivi : à chaque nouvelle lecture du planning, on compare avec les semaines fausses de la lecture d'avant (sur cet appareil).
