@@ -1219,9 +1219,11 @@ function resultatRemplacement(fiches, dispos, planning) {
   const present = f => entrees(planning, f).some(x => x[0] === rempl.jour && x[1] !== null) ? 0 : 1;
   const r = tri(fiches).map(f => ({ f, ...remplacement(f, d[cle(f)], planning, rempl.jour, min(rempl.debut), min(rempl.fin), maintenant) }))
     .sort((a, b) => RANG[a.couleur] - RANG[b.couleur] || present(a.f) - present(b.f));
+  // Comptes utilisateurs : pas de motif sous les noms, la couleur suffit (Théo, 15/12). L'admin garde les motifs.
+  const sansRaison = typeof estSup === 'function' && !estSup();
   return qui + trous + legende((lu ? [['bleu', 'Pause ou horaire à ajuster', compter(r, 'bleu')], ['vert', 'Peut venir', compter(r, 'vert')], ['jaune', 'Peut venir, après les verts', compter(r, 'jaune')]] : [['attente', 'Dispo, planning non lu', compter(r, 'attente')]])
     .concat([['rouge', 'Impossible', compter(r, 'rouge')]], lu ? [['present', 'Déjà présent', compter(r, 'present')]] : []))
-    + '<ul>' + r.map(x => tuile(x.couleur, x.f, x.raison, '', '', [x.ajuste, x.pause])).join('') + '</ul>';
+    + '<ul>' + r.map(x => tuile(x.couleur, x.f, sansRaison && x.couleur !== 'present' ? '' : x.raison, '', '', [x.ajuste, x.pause])).join('') + '</ul>';
 }
 function ecranRemplacement(fiches, dispos, planning, aujourdhui) {
   if (!rempl) rempl = { jour: aujourdhui, debut: '12:00', fin: '15:00', qui: '' };
