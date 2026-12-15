@@ -817,14 +817,33 @@ function lissage(f, planning, semaines) {
 // Heure idéale d'une pause de 30 min dans le bloc [a, b] : au moins 2 h travaillées avant, au moins 1 h après, pas plus de
 // `max` minutes d'affilée de chaque côté ; on prend le quart d'heure où il reste le plus d'équipiers prévus (à égalité, le
 // plus proche du milieu). `autres` = [début, fin] des autres équipiers ce jour-là. null si aucun horaire ne convient.
-function pauseIdeale(autres, a, b, max, passe = -1) {
-  let mieux = null;
-  for (let t = Math.ceil(Math.max(a + 120, b - max - 30, passe) / 15) * 15; t <= Math.min(a + max, b - 90); t += 15) {
-    const monde = Math.min(...[t, t + 15].map(q => autres.filter(x => x[0] <= q && x[1] >= q + 15).length));
-    const loin = Math.abs(t + 15 - (a + b) / 2);
-    if (!mieux || monde > mieux.monde || (monde === mieux.monde && loin < mieux.loin)) mieux = { t, monde, loin };
+// Théo (15/12) : jamais de pause pendant le rush, de 12h à 14h ni de 19h à 21h.
+const RUSH = [[720, 840], [1140, 1260]];
+const horsRush = (t, k) => RUSH.every(([d, f]) => t >= f || t + k <= d);
+const placeHorsRush = (a, b, k) => { for (let t = Math.ceil(a / 15) * 15; t + k <= b; t += 15) if (horsRush(t, k)) return true; return false; };
+// Tranches où une pause de 30 min est permise dans le bloc [a, b] : hors rush, pas plus de `max` d'affilée de chaque côté.
+function tranchesPause(a, b, max, passe = -1, long = 30) {
+  const l = [];
+  for (let t = Math.ceil(Math.max(a, b - max - long, passe) / 15) * 15; t <= Math.min(a + max, b - long); t += 15) {
+    if (!horsRush(t, long)) continue;
+    const d = l[l.length - 1];
+    if (d && t <= d[1] - long + 15) d[1] = t + long; else l.push([t, t + long]);
   }
-  return mieux && mieux.t;
+  return l;
+}
+function pauseIdeale(autres, a, b, max, passe = -1) {
+  // D'abord au moins 2 h travaillées avant et 1 h après ; si le rush l'empêche, tout horaire légal.
+  for (const [de, au] of [[Math.max(a + 120, b - max - 30, passe), Math.min(a + max, b - 90)], [Math.max(a, b - max - 30, passe), Math.min(a + max, b - 30)]]) {
+    let mieux = null;
+    for (let t = Math.ceil(de / 15) * 15; t <= au; t += 15) {
+      if (!horsRush(t, 30)) continue;
+      const monde = Math.min(...[t, t + 15].map(q => autres.filter(x => x[0] <= q && x[1] >= q + 15).length));
+      const loin = Math.abs(t + 15 - (a + b) / 2);
+      if (!mieux || monde > mieux.monde || (monde === mieux.monde && loin < mieux.loin)) mieux = { t, monde, loin };
+    }
+    if (mieux) return mieux.t;
+  }
+  return null;
 }
 
 function remplacementStrict(f, dispos, planning, jour, debut, fin, passe = -1, moins = 0) {
@@ -872,8 +891,10 @@ function remplacementStrict(f, dispos, planning, jour, debut, fin, passe = -1, m
   if (bloc[1] - bloc[0] > max) {
     const autres = Object.entries(planning.heures).filter(([c]) => c !== cle(f)).flatMap(([, l]) => l.filter(x => x[0] === jour && x[1] !== null).map(x => [x[1], x[2]]));
     const ideal = pauseIdeale(autres, bloc[0], bloc[1], max, passe);
-    const des = Math.max(bloc[0], Math.min(Math.ceil(passe / 15) * 15, bloc[1] - 30));
-    pause = `Pause 30 min entre ${hh(des)} et ${hh(bloc[1])}` + (ideal === null ? '' : ` / idéale à ${hh(ideal)}`);
+    const enPlus = tous.filter(x => x[1] >= bloc[0] && x[2] <= bloc[1]).reduce((t, x) => t + x[2] - x[1] - x[3], 0);
+    const tranches = tranchesPause(bloc[0], bloc[1], max, passe, 30 + enPlus);
+    if (!tranches.length) return rouge('Pause impossible hors rush (12h–14h, 19h–21h)');
+    pause = `Pause 30 min ${tranches.map(([a, b]) => `entre ${hh(a)} et ${hh(b)}`).join(' ou ')}` + (ideal === null ? '' : ` / idéale à ${hh(ideal)}`);
   }
   // Repos avec la veille et le lendemain.
   const repos = finAvant => mineur ? (mineurLe(f, plus(jour, 730)) ? 840 : 720) : finAvant > 1320 ? 720 : 660;
@@ -912,8 +933,8 @@ function remplacement(f, dispos, planning, jour, debut, fin, maintenant) {
     pause: k => {
       if (k < 30) return [];
       const texte = `lui donner ${k < 60 ? k + ' min' : duree_(k)} de pause en plus`;
-      return [...[apres, avant].filter(x => x && x[2] - k > passe && x[3] - k >= 120).map(x => [avec(x, [jour, x[1], x[2], x[3] - k]), debut, fin, texte]),
-        fin - Math.max(debut, passe) >= k + 60 && [planning, debut, fin, texte, k]];
+      return [...[apres, avant].filter(x => x && x[2] - k > passe && x[3] - k >= 120 && placeHorsRush(Math.max(x[1], passe), x[2], k)).map(x => [avec(x, [jour, x[1], x[2], x[3] - k]), debut, fin, texte]),
+        fin - Math.max(debut, passe) >= k + 60 && placeHorsRush(Math.max(debut, passe), fin, k) && [planning, debut, fin, texte, k]];
     },
     tard: k => [avant && avant[1] > passe && avant[2] - avant[1] - k >= 120 && [avec(avant, [jour, avant[1] + k, avant[2], avant[3] - k]), debut, fin, `commencer à ${hh(avant[1] + k)} au lieu de ${hh(avant[1])}`],
       debut > passe && fin - debut - k >= 60 && [planning, debut + k, fin, `commencer à ${hh(debut + k)} au lieu de ${hh(debut)}`]]
@@ -995,18 +1016,7 @@ function controle(fiches, dispos, planning, aujourdhui) {
 // Pauses du jour : celles déjà dans la trame, et pour chaque travail d'affilée trop long une heure proposée, décalée pour
 // que tout le monde ne parte pas en même temps (une pause attribuée compte comme une absence pour les suivantes).
 function pausesDuJour(fiches, planning, jour) {
-  const gens = fiches.map(f => ({ f, l: entrees(planning, f).filter(x => x[0] === jour && x[1] !== null) })).filter(o => o.l.length);
-  const presence = new Map(gens.map(o => [cle(o.f), fusion(o.l, 0)])), prevues = [], donner = [];
-  gens.forEach(o => { const b = fusion(o.l, 0); b.slice(1).forEach((x, i) => { if (x[0] - b[i][1] <= PAUSE_MAX) prevues.push({ f: o.f, de: b[i][1], a: x[0] }); }); });
-  const trop = gens.flatMap(o => fusion(o.l, 29).filter(b => b[1] - b[0] > (mineurLe(o.f, jour) ? 240 : 300)).map(b => ({ f: o.f, b }))).sort((a, b) => a.b[0] - b.b[0]);
-  for (const { f, b } of trop) {
-    const autres = [...presence].filter(([c]) => c !== cle(f)).flatMap(([, l]) => l);
-    const t = pauseIdeale(autres, b[0], b[1], mineurLe(f, jour) ? 240 : 300);
-    donner.push({ f, t, de: b[0], a: b[1] });
-    if (t !== null) presence.set(cle(f), presence.get(cle(f)).flatMap(x => x[0] < t + 30 && x[1] > t ? [[x[0], t], [t + 30, x[1]]].filter(y => y[1] > y[0]) : [x]));
-  }
-  const ordre = (a, b) => (a.t ?? a.de) - (b.t ?? b.de);
-  return { prevues: prevues.sort(ordre), donner: donner.sort(ordre) };
+  return fiches.flatMap(f => { const b = fusion(entrees(planning, f).filter(x => x[0] === jour && x[1] !== null), 0); return b.slice(1).map((x, i) => ({ f, de: b[i][1], a: x[0] })).filter(p => p.a - p.de <= PAUSE_MAX); }).sort((a, b) => a.de - b.de);
 }
 
 // Absents signalés dans l'appli : ils ne comptent plus dans la trame ni dans le remplacement (contrat et lissage inchangés).
@@ -1152,14 +1162,13 @@ function contenuTrame(fiches, planning, sup) {
   const pc = m => (m - de) / larg * 100, dans = (x, p, q) => Math.max(0, Math.min(x[1], q) - Math.max(x[0], p));
   const heures = Array.from({ length: larg / 60 }, (x, i) => de + i * 60), dec = m => (m / 60).toFixed(2).replace('.', ',');
   // Les pauses du jour sont réservées à l'administrateur (Théo).
-  const pauses = sup ? pausesDuJour(fiches, avecAbsents(planning), trameJour) : { donner: [], prevues: [] };
+  const pauses = sup ? pausesDuJour(fiches, avecAbsents(planning), trameJour) : [];
   const rang = o => {
     const n = o.libre ? -1 : fiches.findIndex(f => cle(f) === o.cle);
     const bouton = n < 0 ? '' : boutonsAbsence(o.cle, n, trameJour, o.jour);
     const midi = o.la.reduce((t, x) => t + dans(x, 0, SOIR), 0), soir = o.la.reduce((t, x) => t + dans(x, SOIR, 9999), 0);
     const barres = o.l.map(x => `<i class="${teinte(x[2])}${o.parti(x) ? ' vide' : ''}" style="left:${pc(x[0])}%;width:${(x[1] - x[0]) / larg * 100}%"><b>${esc(x[2])}</b><span><u>${hh(x[0])}</u><u>${hh(x[1])}</u></span></i>`).join('');
-    const marques = pauses.donner.filter(p => p.t !== null && cle(p.f) === o.cle).map(p => `<em style="left:${pc(p.t)}%;width:${30 / larg * 100}%" title="Pause à ${hh(p.t)}"></em>`).join('');
-    return `<div class="rg${o.libre ? ' libre' : ''}${o.absent ? ' parti' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${o.absent ? 'Absent · ' : o.la.length < o.l.length ? 'Absent en partie · ' : ''}${hh(o.d)}–${hh(o.f)}</small>${bouton}</div><div class="n">${dec(midi)}</div><div class="piste">${barres}${marques}<s class="mtn" hidden></s></div><div class="n">${dec(soir)}</div></div>`;
+    return `<div class="rg${o.libre ? ' libre' : ''}${o.absent ? ' parti' : ''}"><div class="qui"><b>${esc(o.nom)}</b><small>${o.absent ? 'Absent · ' : o.la.length < o.l.length ? 'Absent en partie · ' : ''}${hh(o.d)}–${hh(o.f)}</small>${bouton}</div><div class="n">${dec(midi)}</div><div class="piste">${barres}<s class="mtn" hidden></s></div><div class="n">${dec(soir)}</div></div>`;
   };
   const totaux = heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${dec(gens.reduce((t, o) => t + o.la.reduce((u, x) => u + dans(x, h, h + 60), 0), 0))}</span>`).join('');
   const nom = f => esc(f[1] + ' ' + f[0]);
@@ -1168,8 +1177,7 @@ function contenuTrame(fiches, planning, sup) {
     + `<div class="rg tete"><div class="qui"></div><div class="n">Midi</div><div class="axe">${heures.map(h => `<span class="${h === SOIR ? 'soir' : ''}">${String(Math.floor(h / 60) % 24).padStart(2, '0')}</span>`).join('')}</div><div class="n">Soir</div></div>`
     + `<div class="rg tete"><div class="qui"><b>Heures</b></div><div class="n"></div><div class="axe">${totaux}</div><div class="n"></div></div>`
     + gens.map(rang).join('') + '</div></div>'
-    + bloc('Pauses à donner', pauses.donner.map(p => `<li><b>${p.t === null ? '?' : hh(p.t)}</b> ${nom(p.f)} <small>${p.t === null ? 'à placer à la main' : `${hh(p.de)}–${hh(p.a)} d’affilée`}</small></li>`))
-    + bloc('Pauses déjà dans la trame', pauses.prevues.map(p => `<li><b>${hh(p.de)}</b> ${nom(p.f)} <small>jusqu’à ${hh(p.a)}</small></li>`));
+    + bloc('Pauses déjà dans la trame', pauses.map(p => `<li><b>${hh(p.de)}</b> ${nom(p.f)} <small>jusqu’à ${hh(p.a)}</small></li>`));
 }
 function ecranTrame(fiches, planning, aujourdhui, sup) {
   if (!trameJour) trameJour = aujourdhui;
