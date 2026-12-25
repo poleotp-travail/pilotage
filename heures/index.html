@@ -715,7 +715,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ex .piste i span{display:flex;justify-content:space-between;gap:4px;font-family:var(--font-mono);font-size:10px}
 .ex .piste u{text-decoration:none}
 .ex .piste em{position:absolute;top:2px;bottom:2px;z-index:1;border-radius:4px;border:1.5px dashed var(--fg);background:var(--bg)}
-.ex .ope{--c:oklch(.86 .15 98)}.ex .cui{--c:oklch(.6 .18 280)}.ex .cpt{--c:oklch(.65 .18 22)}.ex .hui{--c:oklch(.5 .08 45)}.ex .swg{--c:oklch(.74 .16 52)}.ex .pre{--c:oklch(.78 .11 232)}.ex .clo{--c:oklch(.68 .14 245)}.ex .aut{--c:oklch(.62 .03 250)}
+.ex .ope{--c:oklch(.86 .15 98)}.ex .cui{--c:oklch(.6 .18 280)}.ex .cpt{--c:oklch(.65 .18 22)}.ex .hui{--c:oklch(.5 .08 45)}.ex .swg{--c:oklch(.74 .16 52)}.ex .pre{--c:oklch(.78 .11 232)}.ex .clo{--c:oklch(.68 .14 245)}.ex .aut{--c:oklch(.62 .03 250)}.ex .equ{--c:oklch(.72 .14 160)}.ex .mgr{--c:oklch(.68 .16 300)}.ex .dir{--c:oklch(.75 .16 55)}
 .ex .pz{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
 .ex .pz>small,.ex .pz>summary{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .ex .pz.ctl{border-color:oklch(.77 .17 62)}
@@ -1136,7 +1136,7 @@ function brancherLissage(racine) {
 
 // Ordre demandé par Théo : bleus, verts, oranges, puis rouges. À couleur égale, ceux qui travaillent déjà ce jour-là d'abord.
 const RANG = { bleu: 0, vert: 1, attente: 2, jaune: 3, present: 4, rouge: 5 };
-const POSTES = [['cuisine', 'cui'], ['comptoir', 'cpt'], ['huile', 'hui'], ['swing', 'swg'], ['pr', 'pre'], ['close', 'clo'], ['open', 'ope'], ['lobby', 'ope']];
+const POSTES = [['cuisine', 'cui'], ['comptoir', 'cpt'], ['huile', 'hui'], ['swing', 'swg'], ['pr', 'pre'], ['close', 'clo'], ['open', 'ope'], ['lobby', 'ope'], ['équipier', 'equ'], ['manager', 'mgr'], ['direction', 'dir']];
 const teinte = poste => (POSTES.find(([n]) => (poste || '').toLowerCase().startsWith(n)) || ['', 'aut'])[1];
 const SOIR = 960; // 16h : la trame compte à part le midi et le soir.
 let trameJour = '', horloge = 0;
